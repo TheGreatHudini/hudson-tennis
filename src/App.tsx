@@ -293,8 +293,9 @@ function Home({ catalog }: { catalog: Row }) {
             <em>More game.</em>
           </h1>
           <p>
-            Tennis lessons that meet you where you are. Build your skills, find
-            your rhythm, and enjoy the game. Right here in Bellingham.
+            Tennis coaching for kids, teens, and beginners in Bellingham. Build
+            real fundamentals, court confidence, and a love for the game—at a
+            pace that fits your family.
           </p>
           <div className="actions">
             <Button />
@@ -334,18 +335,18 @@ function Home({ catalog }: { catalog: Row }) {
           {[
             [
               "01",
-              "Find your fit",
-              "One-to-one attention or a small group with friends. Choose the way you want to learn.",
+              "Pick your format",
+              "Private 1-on-1 coaching or small groups (2–4 players) for siblings and friends.",
             ],
             [
               "02",
-              "Make a plan",
-              "Tell me your goals and preferred time. I’ll personally confirm the details before we play.",
+              "Request a time",
+              "Choose a Bellingham court and preferred time—no account or login required. Hudson reviews every request.",
             ],
             [
               "03",
-              "Get on court",
-              "Bring water and athletic shoes. I’ll bring the balls, a plan, and plenty of encouragement.",
+              "Hit the court",
+              "Bring athletic shoes and water. Tennis balls are always provided, and loaner rackets are available on request.",
             ],
           ].map(([n, title, text]) => (
             <article key={n}>
@@ -359,24 +360,27 @@ function Home({ catalog }: { catalog: Row }) {
       <section className="wrap intro split">
         <div>
           <span className="eyebrow">
-            A GOOD GAME STARTS WITH A GOOD CONNECTION
+            BUILT FOR KIDS, TEENS & FIRST-TIME PLAYERS
           </span>
           <h2>
-            A little guidance.
-            <br />A lot of possibility.
+            Patient coaching.
+            <br />
+            Real varsity experience.
           </h2>
         </div>
         <div>
           <p className="large">
-            Real competitive experience.
+            Clear fundamentals.
             <br />
-            Approachable instruction.
+            Zero country-club pressure.
           </p>
           <p>
-            Hi, I’m Hudson. I help players build strong fundamentals, discover
-            their confidence, and enjoy every step forward. From a first swing
-            to a spot on the high school team, we’ll work on what matters to
-            you.
+            Hi, I’m Hudson. After four years on varsity and a season coaching
+            the Squalicum High School C team, I focus on what helps young
+            players improve fast: clear mechanics, encouraging feedback, and
+            plenty of reps. Whether your child is picking up a racket for the
+            first time or preparing for high school tryouts, we’ll work at the
+            right pace.
           </p>
           <Link className="text-link" to="/about">
             Get to know your coach <ArrowUpRight size={18} />
@@ -609,11 +613,11 @@ const legal: Record<string, { title: string; sections: [string, string][] }> = {
       ],
       [
         "Service providers",
-        "Hosting is planned through Cloudflare, with authentication and database services through Supabase. Turnstile helps protect forms from abuse. Authentication uses browser storage; this site does not use advertising trackers.",
+        "Hosting is provided through Cloudflare Pages, with database services through Supabase and transactional emails through Brevo. Booking requests use server-side rate limiting and validation; admin sign-in uses browser session storage. This site does not use advertising trackers.",
       ],
       [
         "Your choices and retention",
-        "You may request access, correction, or deletion through the verified business contact when published. A retention schedule and contact details must be finalized before launch. No promotional messages will be sent without appropriate consent.",
+        "You may request access, correction, or deletion of your contact or booking records at any time using the business contact details on the Contact page. No promotional messages are sent without consent.",
       ],
     ],
   },
@@ -622,19 +626,19 @@ const legal: Record<string, { title: string; sections: [string, string][] }> = {
     sections: [
       [
         "Requests and confirmations",
-        "Submitting a request does not reserve a lesson. Hudson must approve the time and an authorized court. Recurring requests are individually reviewed.",
+        "Submitting a request does not reserve a lesson. Hudson personally reviews and confirms the time and court location before an appointment is booked. Recurring requests are individually reviewed.",
       ],
       [
         "Prices and payments",
-        "Prices are in US dollars. Group rates are per participant. Packages are prepaid; cash and eligible business Venmo payments are planned. No credit card details are collected.",
+        "Prices are in US dollars. Group rates are per participant. Cash and Venmo payments are accepted; no credit card details are collected online, and payment instructions are shared only after lesson confirmation.",
       ],
       [
         "Participation",
-        "A parent or guardian must arrange participation for minors and complete reviewed consent documents. Appropriate shoes, water, and safe conduct are required.",
+        "A parent or legal guardian must arrange lessons for minors and complete required participation consent before play. Court-appropriate athletic shoes, water, and safe conduct are required.",
       ],
       [
         "Independent business",
-        "Hudson Tennis Coaching is an independent business, unaffiliated with any school or school district. Proposed court locations are subject to commercial-use permission.",
+        "Hudson Tennis Coaching is an independent business, unaffiliated with any school or school district. Lesson locations are subject to court availability and school/community schedules.",
       ],
     ],
   },
@@ -643,15 +647,15 @@ const legal: Record<string, { title: string; sections: [string, string][] }> = {
     sections: [
       [
         "Notice",
-        "The proposed policy asks for at least 24 hours’ notice to cancel or reschedule. Any late-cancellation treatment must be agreed and published before launch; no automatic penalty is imposed by this draft.",
+        "Please provide at least 24 hours’ notice to cancel or reschedule a confirmed lesson.",
       ],
       [
         "Weather",
-        "Weather cancellations can be rescheduled at no additional charge and do not deduct package lessons. Hudson will confirm scheduling changes directly.",
+        "Weather cancellations can be rescheduled at no additional charge and do not deduct package lessons. Hudson will confirm scheduling changes directly by email or phone.",
       ],
       [
         "Packages",
-        "Package expiry, refunds, and cancellation terms require final review before sales begin.",
+        "Package lessons are tracked per session and weather cancellations preserve your remaining balance. Final refund and expiry terms are confirmed before package purchase.",
       ],
     ],
   },
@@ -659,16 +663,16 @@ const legal: Record<string, { title: string; sections: [string, string][] }> = {
     title: "Participant waiver & parent consent",
     sections: [
       [
-        "Draft for professional review",
-        "This is an outline for review, not a completed liability waiver. It must not be relied on as an enforceable release or used to authorize participation before legal and insurance review.",
+        "Pending final owner/legal approval",
+        "This outline summarizes participation consent requirements and is not yet a finalized legal waiver. A parent or guardian must complete approved consent documents prior to on-court participation.",
       ],
       [
-        "Topics to finalize",
-        "A reviewed document should address physical activity risks, emergency procedures, participant responsibilities, guardian authority, applicable law, and informed consent.",
+        "Safety and participation",
+        "Tennis involves physical activity. Players must wear appropriate athletic footwear, bring water, follow coach safety instructions, and disclose any relevant medical considerations before play.",
       ],
       [
         "Children and photographs",
-        "A parent or legal guardian must consent to a minor’s participation. Permission to use photographs must be separate, optional, and specific. Booking does not grant photo permission.",
+        "A parent or legal guardian must authorize a minor’s participation. Permission to take or publish photographs is separate, optional, and never granted automatically by booking.",
       ],
     ],
   },
@@ -679,7 +683,8 @@ function Legal({ path }: { path: string }) {
     <main className="wrap page prose">
       <PageHead label="BUSINESS POLICIES" title={p.title} />
       <div className="notice">
-        Draft — requires review before launch. This document is not final.
+        Policy draft — pending final owner/legal review before full sign-off.
+        {b.email ? ` Questions? Contact ${b.email}.` : ""}
       </div>
       {p.sections.map(([h, t]) => (
         <section key={h}>

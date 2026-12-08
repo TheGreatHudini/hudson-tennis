@@ -23,11 +23,45 @@ const json = (body: unknown, status = 200) =>
       "X-Robots-Tag": "noindex",
     },
   });
+function escapeHtml(text: string) {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+function renderEmailHtml(
+  subject: string,
+  message: string,
+  cta?: { label: string; url: string },
+) {
+  const paragraphs = message
+    .split(/\n{2,}/)
+    .map((block) => {
+      const lines = block
+        .split("\n")
+        .map((l) => escapeHtml(l.trim()))
+        .filter(Boolean)
+        .join("<br/>");
+      const isHighlight = /^(Lesson time|Preferred time|Court|Your one-time|Verification code)/i.test(
+        block.trim(),
+      );
+      return isHighlight
+        ? `<div style="margin:16px 0;padding:14px 16px;background:#f7f8f5;border-left:4px solid #14253f;border-radius:6px;color:#14253f;font-size:15px;line-height:1.55;">${lines}</div>`
+        : `<p style="margin:0 0 14px;color:#344054;font-size:15px;line-height:1.6;">${lines}</p>`;
+    })
+    .join("");
+  const button = cta
+    ? `<p style="margin:22px 0 8px;"><a href="${escapeHtml(cta.url)}" style="display:inline-block;padding:12px 20px;background:#14253f;color:#d4ef69;text-decoration:none;font-weight:700;font-size:14px;border-radius:8px;">${escapeHtml(cta.label)}</a></p>`
+    : "";
+  return `<!doctype html><html><body style="margin:0;padding:24px 12px;background:#f7f8f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #dce1e6;border-radius:12px;overflow:hidden;"><tr><td style="padding:20px 24px;background:#14253f;color:#f7f8f5;"><div style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#d4ef69;font-weight:700;">HUDSON TENNIS COACHING</div><h1 style="margin:6px 0 0;font-size:22px;line-height:1.25;color:#ffffff;font-weight:700;">${escapeHtml(subject)}</h1></td></tr><tr><td style="padding:24px;">${paragraphs}${button}</td></tr><tr><td style="padding:16px 24px;background:#f7f8f5;border-top:1px solid #dce1e6;color:#596576;font-size:12px;line-height:1.5;">Bellingham, Washington · Independent tennis coaching (no school or district affiliation).<br/>Questions? Reply directly to this email.</td></tr></table></body></html>`;
+}
 async function sendEmail(
   env: Env,
   email: string,
   subject: string,
   message: string,
+  cta?: { label: string; url: string },
 ) {
   if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL || !email) {
     return false;
@@ -49,6 +83,7 @@ async function sendEmail(
         to: [{ email }],
         subject,
         textContent: message,
+        htmlContent: renderEmailHtml(subject, message, cta),
       }),
       signal: AbortSignal.timeout(8000),
     });
@@ -452,25 +487,26 @@ function hasSpamLinks(text: string, maxLinks = 1) {
           },
           400,
         );
-      if (action === "request") {
+      const siteUrl = env.PUBLIC_SITE_URL || origin;
+      if (action === "request" && "preferred_local" in v) {
+        const when = v.preferred_local.replace("T", " ");
         await sendEmail(
           env,
           v.email,
           "Tennis lesson request received",
-          "Thanks for requesting a lesson with Hudson Tennis Coaching! Your request is pending approval. No payment is due yet.",
+          `Hi ${v.name},\n\nThanks for requesting a ${v.duration}-minute ${v.lesson_type} lesson with Hudson Tennis Coaching!\n\nPreferred time: ${when} (Pacific Time)\nPlayers: ${v.participants}\n\nYour request is pending Hudson's personal approval—your preferred time is not reserved yet, and no payment is due. Hudson will follow up shortly to confirm your court and time.`,
+          { label: "View Lessons & FAQ", url: `${siteUrl}/faq/` },
         );
       }
 
-      const siteUrl = env.PUBLIC_SITE_URL || origin;
       await sendEmail(
         env,
         env.BREVO_SENDER_EMAIL,
         action === "interest"
-          ? "New interest registration"
-          : "New tennis lesson request",
-        "You have a new submission. View your dashboard at " +
-          siteUrl +
-          "/admin/",
+          ? `New interest registration: ${v.name}`
+          : `New tennis lesson request: ${v.name}`,
+        `New ${action === "interest" ? "interest registration" : "lesson request"} from ${v.name} (${v.email}).`,
+        { label: "Open Coach Dashboard", url: `${siteUrl}/admin/` },
       );
 
       return json({
@@ -677,27 +713,51 @@ function hasSpamLinks(text: string, maxLinks = 1) {
         if (record) {
           const { data: customer } = await db
             .from("customers")
-            .select("email")
+            .select("email,name")
             .eq("id", record.customer_id)
             .single();
 
           if (customer?.email) {
-            const details = record.starts_at
-              ? "\nLesson time: " +
-                new Date(record.starts_at).toLocaleString("en-US", {
+            const siteUrl = env.PUBLIC_SITE_URL || origin;
+            const when = record.starts_at
+              ? new Date(record.starts_at).toLocaleString("en-US", {
                   timeZone: "America/Los_Angeles",
-                }) +
-                " Pacific Time."
+                  dateStyle: "full",
+                  timeStyle: "short",
+                }) + " Pacific Time"
               : "";
+            let courtLine = "";
+            let mapUrl: string | undefined;
+            if (record.court_id) {
+              const { data: court } = await db
+                .from("courts")
+                .select("name,map_url")
+                .eq("id", record.court_id)
+                .maybeSingle();
+              if (court?.name) courtLine = `\nCourt: ${court.name}`;
+              if (court?.map_url) mapUrl = String(court.map_url);
+            }
+            const greeting = customer.name ? `Hi ${customer.name},\n\n` : "";
+            const messages: Record<string, string> = {
+              approve: `${greeting}Great news—your tennis lesson with Hudson is confirmed!\n\nLesson time: ${when}${courtLine}\n\nWhat to bring: athletic court shoes, water, and your racket (or borrowed racket if requested). Tennis balls are always provided.`,
+              reschedule: `${greeting}Your tennis lesson has been rescheduled.\n\nLesson time: ${when}${courtLine}\n\nPlease reply to this email if you need any adjustments.`,
+              decline: `${greeting}Hudson wasn't able to fit your requested time into the current court schedule.\n\nYou're welcome to submit another preferred day or time anytime—no payment was charged.`,
+              weather: `${greeting}Your upcoming lesson${when ? ` (${when})` : ""} has been canceled due to weather.\n\nNo package lesson was deducted, and you can reschedule at no extra charge.`,
+              cancel: `${greeting}Your tennis lesson${when ? ` (${when})` : ""} has been canceled.\n\nReply to this email anytime if you'd like to schedule a future session.`,
+            };
+            const cta =
+              action === "approve" || action === "reschedule"
+                ? mapUrl
+                  ? { label: "Open Court Directions", url: mapUrl }
+                  : undefined
+                : { label: "Request Another Time", url: `${siteUrl}/book/` };
 
             await sendEmail(
               env,
               customer.email,
               subjects[action],
-              subjects[action] +
-                "." +
-                details +
-                "\n\nPlease contact Hudson Tennis Coaching with any questions.",
+              messages[action],
+              cta,
             );
           }
         }

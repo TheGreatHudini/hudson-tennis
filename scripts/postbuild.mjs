@@ -6,8 +6,8 @@ await sharp("public/social.svg").png().toFile("public/social.png");
 await sharp("public/social.svg").png().toFile("dist/social.png");
 const paths = {
   "/": [
-    "Tennis lessons in Bellingham",
-    "Personalized tennis coaching for kids, teens and beginners in Bellingham, Washington. Private lessons and small groups with Hudson Daughters.",
+    "Tennis lessons in Bellingham, WA",
+    "Private and small-group tennis lessons for kids, teens, and beginners in Bellingham, Washington with Hudson Daughters. Balls included and rackets available.",
   ],
   "/about": [
     "Meet Hudson Daughters",
@@ -56,7 +56,7 @@ const envSite = await readFile(".env.production", "utf8")
   .catch(() => "");
 const site = (process.env.VITE_SITE_URL || envSite)?.replace(/\/$/, "");
 const template = await readFile("dist/index.html", "utf8");
-const structured=JSON.stringify({'@context':'https://schema.org','@type':'ProfessionalService',name:'Hudson Tennis Coaching',areaServed:{'@type':'City',name:'Bellingham, Washington'},...(site?{url:site}:{})});
+const structured=JSON.stringify({'@context':'https://schema.org','@type':'ProfessionalService',name:'Hudson Tennis Coaching',description:'Private and small-group tennis lessons for kids, teens, and beginners in Bellingham, Washington.',priceRange:'$20–$80',serviceType:['Private Tennis Lessons','Small Group Tennis Coaching','Youth & Teen Tennis Instruction'],areaServed:{'@type':'City',name:'Bellingham, Washington'},...(site?{url:site,image:`${site}/social.png`}:{})});
 const cspHash=createHash('sha256').update(structured).digest('base64');
 const headers=(await readFile('dist/_headers','utf8')).replace("script-src 'self'",`script-src 'self' 'sha256-${cspHash}'`);
 await writeFile('dist/_headers',headers);

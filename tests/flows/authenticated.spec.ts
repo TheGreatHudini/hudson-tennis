@@ -173,6 +173,7 @@ test("authenticated parent submits live request with pending confirmation", asyn
 }) => {
   await page.goto("/book");
   await page.getByLabel("Adult / guardian name").fill("Test Parent");
+  await page.getByLabel("Adult / guardian email").fill("parent@example.com");
   await page
     .getByLabel("Preferred date and time (Pacific)")
     .fill("2027-01-04T10:00");
@@ -323,6 +324,7 @@ test("booking blocks dates outside the window and retains fields after a server 
   });
   await page.goto("/book");
   await page.getByLabel("Adult / guardian name").fill("Test Parent");
+  await page.getByLabel("Adult / guardian email").fill("parent@example.com");
   await page.getByLabel("I am an adult participant").check();
   const date = page.getByLabel("Preferred date and time (Pacific)");
   await date.fill("2027-01-01T10:00");

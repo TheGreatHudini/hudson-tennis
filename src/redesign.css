@@ -54,6 +54,31 @@ p {
 .other-durations strong {
   font-weight: 650;
 }
+.estimate-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 14px 18px;
+  background: #f2f5ed;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.estimate-bar strong {
+  font-size: 18px;
+  font-weight: 750;
+}
+.estimate-bar small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.submit-note {
+  margin-bottom: 14px;
+  color: var(--muted);
+}
 em {
   font-family: inherit;
   font-weight: inherit;
@@ -900,12 +925,17 @@ summary:focus-visible {
     max-width: 550px;
   }
   .hero p {
-    font-size: 15px;
+    font-size: 16px;
+    line-height: 1.65;
     max-width: 450px;
   }
   .hero .actions {
     margin: 14px 0 27px;
-    gap: 20px;
+    gap: 14px 20px;
+    flex-wrap: wrap;
+  }
+  .button {
+    min-height: 48px;
   }
   .hero-foot {
     font-size: 10px;
@@ -1014,7 +1044,9 @@ summary:focus-visible {
     padding: 19px;
   }
   .faq-list summary {
-    font-size: 13px;
+    font-size: 15px;
+    min-height: 28px;
+    align-items: center;
   }
   .page {
     padding-top: 28px;
@@ -1033,6 +1065,10 @@ summary:focus-visible {
   .booking-form-card,
   .auth-box {
     padding: 23px;
+  }
+  .booking-form-card .button {
+    width: 100%;
+    justify-content: center;
   }
   .booking-aside {
     position: static;
@@ -1093,6 +1129,11 @@ summary:focus-visible {
   }
   .page > .cta {
     padding: 28px;
+  }
+}
+@media (max-width: 440px) {
+  .other-durations {
+    grid-template-columns: 1fr;
   }
 }
 @media (prefers-reduced-motion: reduce) {

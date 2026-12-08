@@ -322,14 +322,16 @@ export function Booking({ catalog }: { catalog: Row }) {
             </select>
           </label>
         </div>
-        <p>
-          Estimated total:{" "}
-          <strong>
-            {money((pack?.cents || selected?.cents || 0) * participants)}
-          </strong>
-          {pack && ` for ${pack.lessons} lessons`}. Final details are confirmed
-          before payment.
-        </p>
+        <div className="estimate-bar" aria-live="polite">
+          <span>
+            Estimated total:{" "}
+            <strong>
+              {money((pack?.cents || selected?.cents || 0) * participants)}
+            </strong>
+            {pack && ` for ${pack.lessons} lessons`}
+          </span>
+          <small>No payment due now — confirmed before play.</small>
+        </div>
       </section>
       <section className="form-section">
         <h2>02 / A time that works</h2>
@@ -461,6 +463,10 @@ export function Booking({ catalog }: { catalog: Row }) {
           agree to be contacted about it, and will complete final participation
           documents before lessons.
         </label>
+        <p className="small submit-note">
+          No payment is due when submitting. Hudson personally reviews your
+          request and confirms your court and time by email.
+        </p>
         <button className="button" disabled={busy}>
           {busy ? "Submitting…" : "Submit lesson request"}
         </button>
