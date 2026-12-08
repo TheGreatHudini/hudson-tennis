@@ -7,6 +7,9 @@ export interface Env {
   TURNSTILE_SECRET_KEY: string;
   PUBLIC_SITE_URL: string;
   RATE_LIMIT_SALT: string;
+    BREVO_API_KEY: string;
+  BREVO_SENDER_EMAIL: string;
+  BREVO_SENDER_NAME: string;
 }
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -18,6 +21,49 @@ const json = (body: unknown, status = 200) =>
       "X-Robots-Tag": "noindex",
     },
   });
+async function sendEmail(
+  env: Env,
+  email: string,
+  subject: string,
+  message: string
+) {
+  if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL || !email) {
+    return false;
+  }
+
+  try {
+    const response = await fetch(
+      "https://api.brevo.com/v3/smtp/email",
+      {
+        method: "POST",
+        headers: {
+          "api-key": env.BREVO_API_KEY,
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify({
+          sender: {
+            name: env.BREVO_SENDER_NAME || "Hudson Tennis Coaching",
+            email: env.BREVO_SENDER_EMAIL
+          },
+          to: [{ email }],
+          subject,
+          textContent: message
+        }),
+        signal: AbortSignal.timeout(8000)
+      }
+    );
+
+    if (!response.ok) {
+      console.error("Brevo email failed", response.status);
+    }
+
+    return response.ok;
+  } catch {
+    console.error("Email delivery failed");
+    return false;
+  }
+}
 const editable: Record<string, string[]> = {
   business_settings: [
     "mode",
@@ -328,6 +374,25 @@ export async function onRequestPost({
           },
           400,
         );
+            if (action === "request" && user.email) {
+        await sendEmail(
+          env,
+          user.email,
+          "Tennis lesson request received",
+          "Thanks for requesting a lesson with Hudson Tennis Coaching! Your request is pending approval. No payment is due yet."
+        );
+      }
+
+      await sendEmail(
+        env,
+        env.BREVO_SENDER_EMAIL,
+        action === "interest"
+          ? "New interest registration"
+          : "New tennis lesson request",
+        "You have a new submission. View your dashboard at " +
+          env.PUBLIC_SITE_URL + "/admin/"
+      );
+
       return json({
         ok: true,
         status: action === "interest" ? "interest" : "pending",
@@ -361,7 +426,28 @@ export async function onRequestPost({
         p_court: v.court_id,
         p_purchase: v.purchase_id,
       });
-      return error ? json({ error: error.message }, 400) : json(data);
+            if (error) return json({ error: error.message }, 400);
+
+      try {
+        const { data: customer } = await db
+          .from("customers")
+          .select("email")
+          .eq("id", v.customer_id)
+          .single();
+
+        if (customer?.email) {
+          await sendEmail(
+            env,
+            customer.email,
+            "Your tennis lesson is confirmed!",
+            "Hudson has scheduled your tennis lesson. Please contact Hudson Tennis Coaching with any questions."
+          );
+        }
+      } catch {
+        console.error("Manual booking notification failed");
+      }
+
+      return json(data);
     }
     if (action === "save") {
       const v = z
@@ -434,7 +520,57 @@ export async function onRequestPost({
       p_action: action,
       p_data: actionSchemas[action].parse(payload),
     });
-    if (error) return json({ error: error.message }, 400);
+        if (error) return json({ error: error.message }, 400);
+
+    try {
+      const subjects: Record<string, string> = {
+        approve: "Your tennis lesson is confirmed!",
+        decline: "Tennis lesson request update",
+        cancel: "Your tennis lesson has been canceled",
+        weather: "Weather cancellation notice",
+        reschedule: "Your tennis lesson has been rescheduled"
+      };
+
+      if (subjects[action]) {
+        const recordId = action === "approve"
+          ? data?.id
+          : payload.id;
+
+        const { data: record } = await db
+          .from(action === "decline" ? "booking_requests" : "lessons")
+          .select("*")
+          .eq("id", recordId)
+          .single();
+
+        if (record) {
+          const { data: customer } = await db
+            .from("customers")
+            .select("email")
+            .eq("id", record.customer_id)
+            .single();
+
+          if (customer?.email) {
+            const details = record.starts_at
+              ? "\nLesson time: " + new Date(record.starts_at)
+                  .toLocaleString("en-US", {
+                    timeZone: "America/Los_Angeles"
+                  }) + " Pacific Time."
+              : "";
+
+            await sendEmail(
+              env,
+              customer.email,
+              subjects[action],
+              subjects[action] + "." + details +
+                "\n\nPlease contact Hudson Tennis Coaching with any questions."
+            );
+          }
+        }
+      }
+    } catch {
+      console.error("Booking notification failed");
+    }
+
     return json(data);
   } catch (error) {
     if (error instanceof z.ZodError)
