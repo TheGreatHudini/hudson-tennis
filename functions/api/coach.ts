@@ -368,64 +368,7 @@ export async function onRequestPost({
       });
       if (error) return json({ error: error.message }, 400);
 
-try {
-  if (["approve", "decline", "cancel", "weather", "reschedule"].includes(action)) {
-    const isRequest = action === "decline";
 
-    const { data: record } = await db
-      .from(isRequest ? "booking_requests" : "lessons")
-      .select("*")
-      .eq("id", action === "approve" ? data.id : payload.id)
-      .single();
-
-    if (record) {
-      const { data: customer } = await db
-        .from("customers")
-        .select("email")
-        .eq("id", record.customer_id)
-        .single();
-
-      const subjects: Record<string, string> = {
-        approve: "Your tennis lesson is confirmed!",
-        decline: "Tennis lesson request declined",
-        cancel: "Your tennis lesson has been canceled",
-        weather: "Tennis lesson canceled due to weather",
-        reschedule: "Your tennis lesson has been rescheduled"
-      };
-
-      let message = subjects[action] + ".\n\n";
-
-      if (record.starts_at) {
-        message += "Lesson time: " +
-          new Date(record.starts_at).toLocaleString("en-US", {
-            timeZone: "America/Los_Angeles",
-            dateStyle: "full",
-            timeStyle: "short"
-          }) + " Pacific Time\n";
-      }
-
-      if (record.court_id) {
-        const { data: court } = await db
-          .from("courts")
-          .select("name")
-          .eq("id", record.court_id)
-          .single();
-
-        if (court) message += "Court: " + court.name + "\n";
-      }
-
-      message += "\nHudson Tennis Coaching";
-
-      if (customer?.email) {
-        await sendEmail(env, customer.email, subjects[action], message);
-      }
-    }
-  }
-} catch {
-  console.error("Appointment notification failed");
-}
-
-return json(data);
      if (action === "request" && user.email) {
   await sendEmail(
     env,
@@ -579,7 +522,64 @@ return json(data);
       return json({ error: error.issues.map((i) => i.message).join(" ") }, 400);
     return json(
       {
-        error: "The service could not complete this request. Please try again.",
+       try {
+  if (["approve", "decline", "cancel", "weather", "reschedule"].includes(action)) {
+    const isRequest = action === "decline";
+
+    const { data: record } = await db
+      .from(isRequest ? "booking_requests" : "lessons")
+      .select("*")
+      .eq("id", action === "approve" ? data.id : payload.id)
+      .single();
+
+    if (record) {
+      const { data: customer } = await db
+        .from("customers")
+        .select("email")
+        .eq("id", record.customer_id)
+        .single();
+
+      const subjects: Record<string, string> = {
+        approve: "Your tennis lesson is confirmed!",
+        decline: "Tennis lesson request declined",
+        cancel: "Your tennis lesson has been canceled",
+        weather: "Tennis lesson canceled due to weather",
+        reschedule: "Your tennis lesson has been rescheduled"
+      };
+
+      let message = subjects[action] + ".\n\n";
+
+      if (record.starts_at) {
+        message += "Lesson time: " +
+          new Date(record.starts_at).toLocaleString("en-US", {
+            timeZone: "America/Los_Angeles",
+            dateStyle: "full",
+            timeStyle: "short"
+          }) + " Pacific Time\n";
+      }
+
+      if (record.court_id) {
+        const { data: court } = await db
+          .from("courts")
+          .select("name")
+          .eq("id", record.court_id)
+          .single();
+
+        if (court) message += "Court: " + court.name + "\n";
+      }
+
+      message += "\nHudson Tennis Coaching";
+
+      if (customer?.email) {
+        await sendEmail(env, customer.email, subjects[action], message);
+      }
+    }
+  }
+} catch {
+  console.error("Appointment notification failed");
+}
+
+return json(data);
       },
       500,
     );
