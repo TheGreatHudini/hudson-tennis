@@ -499,7 +499,57 @@ export async function onRequestPost({
       p_action: action,
       p_data: actionSchemas[action].parse(payload),
     });
-    if (error) return json({ error: error.message }, 400);
+        if (error) return json({ error: error.message }, 400);
+
+    try {
+      const subjects: Record<string, string> = {
+        approve: "Your tennis lesson is confirmed!",
+        decline: "Tennis lesson request update",
+        cancel: "Your tennis lesson has been canceled",
+        weather: "Weather cancellation notice",
+        reschedule: "Your tennis lesson has been rescheduled"
+      };
+
+      if (subjects[action]) {
+        const recordId = action === "approve"
+          ? data?.id
+          : payload.id;
+
+        const { data: record } = await db
+          .from(action === "decline" ? "booking_requests" : "lessons")
+          .select("*")
+          .eq("id", recordId)
+          .single();
+
+        if (record) {
+          const { data: customer } = await db
+            .from("customers")
+            .select("email")
+            .eq("id", record.customer_id)
+            .single();
+
+          if (customer?.email) {
+            const details = record.starts_at
+              ? "\nLesson time: " + new Date(record.starts_at)
+                  .toLocaleString("en-US", {
+                    timeZone: "America/Los_Angeles"
+                  }) + " Pacific Time."
+              : "";
+
+            await sendEmail(
+              env,
+              customer.email,
+              subjects[action],
+              subjects[action] + "." + details +
+                "\n\nPlease contact Hudson Tennis Coaching with any questions."
+            );
+          }
+        }
+      }
+    } catch {
+      console.error("Booking notification failed");
+    }
+
     return json(data);
   } catch (error) {
     if (error instanceof z.ZodError)
