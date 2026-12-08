@@ -374,6 +374,25 @@ export async function onRequestPost({
           },
           400,
         );
+            if (action === "request" && user.email) {
+        await sendEmail(
+          env,
+          user.email,
+          "Tennis lesson request received",
+          "Thanks for requesting a lesson with Hudson Tennis Coaching! Your request is pending approval. No payment is due yet."
+        );
+      }
+
+      await sendEmail(
+        env,
+        env.BREVO_SENDER_EMAIL,
+        action === "interest"
+          ? "New interest registration"
+          : "New tennis lesson request",
+        "You have a new submission. View your dashboard at " +
+          env.PUBLIC_SITE_URL + "/admin/"
+      );
+
       return json({
         ok: true,
         status: action === "interest" ? "interest" : "pending",
