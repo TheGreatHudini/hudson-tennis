@@ -32,7 +32,7 @@ Existing project access, publishable key, server service-role secret, Turnstile 
 
 ## Business information still awaiting confirmation
 
-Court commercial-use permission, licensing, insurance and finalized waiver, age/account eligibility, verified contact, final pricing/policies, unverified athletic records and placements, and final policy approval. Personal photographs are not required. Legal pages are labeled drafts. Proposed courts and unapproved durations remain disabled.
+Court commercial-use permission, licensing, insurance and guardian consent, age/account eligibility, verified contact, final pricing/policies, unverified athletic records and placements, and final policy approval. Personal photographs are not required. Legal pages are labeled drafts. Proposed courts and unapproved durations remain disabled.
 
 ## Deliberate limitations / remaining work
 
@@ -41,7 +41,7 @@ Court commercial-use permission, licensing, insurance and finalized waiver, age/
 - Email OTP is implemented through Supabase Auth. Existing Brevo booking and status-notification changes from GitHub were preserved in the redesign. Real recipient delivery has not been verified in this session. Automated reminders and Google Calendar synchronization are not implemented.
 - Manual appointments require an existing email-verified customer; the admin cannot bypass email verification by inventing a customer identity.
 - No customer portal for package balances; the dashboard shows remaining lessons for the owner to communicate. A group package is recorded for the booking's adult payer and participant count, not separate accounts for each child.
-- Final waiver signing/storage, a finalized retention/deletion workflow, and insurance/legal review remain outside the current implementation.
+- A finalized retention/deletion workflow and insurance review remain outside the current implementation.
 - Court hours, launch checks, public content, weekly availability, and dollar prices now have ordinary form controls.
 - Prerendered public HTML uses source content and safe prelaunch state. Runtime database edits update the interactive site; redeploy/update source to keep static copy and metadata aligned.
 - Revenue uses a manual ledger and is not tax/accounting software. Dashboard reads are paginated, but there is no large-business reporting warehouse.

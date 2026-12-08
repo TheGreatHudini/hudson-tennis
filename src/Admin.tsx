@@ -202,7 +202,7 @@ const weekdays = [
 const launchLabels: Record<string, string> = {
   court_permission: "Permission to coach at the selected courts",
   licensing: "Business licensing requirements reviewed",
-  insurance_waiver: "Insurance and participant waiver ready",
+  insurance_waiver: "Insurance arrangements reviewed",
   age_requirements: "Age and guardian requirements reviewed",
   contact: "Business contact information confirmed",
   prices_records: "Prices and public records verified",

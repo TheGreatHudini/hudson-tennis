@@ -581,7 +581,7 @@ const legal: Record<string, { title: string; sections: [string, string][] }> = {
       ],
       [
         "Service providers",
-        "Hosting is provided through Cloudflare Pages, with database services through Supabase and transactional emails through Brevo. Booking requests use server-side rate limiting and validation; admin sign-in uses browser session storage. This site does not use advertising trackers.",
+        "Hosting is provided through Cloudflare Pages, with database services through Supabase and transactional emails through Brevo. Booking requests use server-side rate limiting and validation; admin sign-in keeps the session in the administrator’s browser. This site does not use advertising trackers.",
       ],
       [
         "Your choices and retention",
@@ -602,7 +602,7 @@ const legal: Record<string, { title: string; sections: [string, string][] }> = {
       ],
       [
         "Participation",
-        "A parent or legal guardian must arrange lessons for minors and complete required participation consent before play. Court-appropriate athletic shoes, water, and safe conduct are required.",
+        "A parent or legal guardian must request lessons for a minor, provide their own contact information, and confirm permission for the minor to participate on the booking form. Players should bring water, wear court-appropriate shoes, and follow safety instructions. Permission to publish a minor’s photo is separate and optional.",
       ],
       [
         "Independent business",
@@ -624,23 +624,6 @@ const legal: Record<string, { title: string; sections: [string, string][] }> = {
       [
         "Packages",
         "Package lessons are tracked per session and weather cancellations preserve your remaining balance. Final refund and expiry terms are confirmed before package purchase.",
-      ],
-    ],
-  },
-  "/waiver": {
-    title: "Participant waiver & parent consent",
-    sections: [
-      [
-        "Pending final owner/legal approval",
-        "This outline summarizes participation consent requirements and is not yet a finalized legal waiver. A parent or guardian must complete approved consent documents prior to on-court participation.",
-      ],
-      [
-        "Safety and participation",
-        "Tennis involves physical activity. Players must wear appropriate athletic footwear, bring water, follow coach safety instructions, and disclose any relevant medical considerations before play.",
-      ],
-      [
-        "Children and photographs",
-        "A parent or legal guardian must authorize a minor’s participation. Permission to take or publish photographs is separate, optional, and never granted automatically by booking.",
       ],
     ],
   },
@@ -951,7 +934,6 @@ export function Site() {
                 ["/privacy", "Privacy"],
                 ["/terms", "Terms"],
                 ["/cancellation", "Cancellation"],
-                ["/waiver", "Waiver & consent"],
                 ["/admin", "Admin"],
               ].map(([p, l]) => (
                 <Link key={p} to={p}>

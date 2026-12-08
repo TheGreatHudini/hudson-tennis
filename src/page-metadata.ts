@@ -39,10 +39,6 @@ export const pageMetadata: Record<string, [string, string]> = {
     "Cancellation policy — draft",
     "Proposed cancellation and weather policies for Hudson Tennis Coaching.",
   ],
-  "/waiver": [
-    "Participant waiver — draft",
-    "Participant consent and waiver outline for professional review before launch.",
-  ],
   "/admin": ["Private dashboard", "Private business management dashboard."],
 };
 export const canonicalPath = (path: string) =>

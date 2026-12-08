@@ -507,9 +507,9 @@ export function Booking({ catalog }: { catalog: Row }) {
         </label>
         <label className="checkbox">
           <input name="guardian" type="checkbox" required />I am an adult
-          participant or parent/legal guardian. I understand this is a request,
-          agree to be contacted about it, and will complete final participation
-          documents before lessons.
+          participant booking for myself, or I am the parent or legal guardian
+          and give permission for the minor to participate. I agree to be
+          contacted about this request.
         </label>
         <p className="small submit-note">
           No payment is due when submitting. Hudson personally reviews your

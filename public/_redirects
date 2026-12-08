@@ -1,1 +1,3 @@
 # Native Cloudflare Pages SPA fallback preserves generated public HTML and assets.
+/waiver /terms/ 301
+/waiver/ /terms/ 301

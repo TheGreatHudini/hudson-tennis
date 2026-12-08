@@ -4,7 +4,7 @@ Keep `business_settings.mode` set to `prelaunch` until all items are confirmed b
 
 - [ ] Commercial coaching permission for at least one court, actual court hours, seasonal dates, and closure status.
 - [ ] Applicable business licensing requirements reviewed.
-- [ ] Liability insurance and professionally reviewed waiver/guardian consent arrangements.
+- [ ] Liability insurance arrangements and guardian consent requirements reviewed.
 - [ ] Age-related business and account requirements checked.
 - [ ] Verified business contact information and privacy contact.
 - [ ] Final prices, package terms, cancellation treatment, refund/expiry terms, and athletic accomplishments reviewed.

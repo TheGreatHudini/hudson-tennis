@@ -10,7 +10,6 @@ const pages = [
   "/privacy",
   "/terms",
   "/cancellation",
-  "/waiver",
   "/admin",
 ];
 for (const path of pages)
@@ -90,13 +89,19 @@ test("direct live booking submits with contact details", async ({ page }) => {
   await page.locator('input[name="preferred_local"]').fill("2027-01-01T10:00");
   await page.locator('input[name="name"]').fill("Alex Parent");
   await page.locator('input[name="email"]').fill("alex@example.com");
-  await page.locator('input[name="guardian"]').check();
+  const consent = page.getByRole("checkbox", {
+    name: /give permission for the minor to participate/,
+  });
+  await expect(consent).toHaveAttribute("required", "");
+  await expect(page.getByRole("link", { name: /waiver/i })).toHaveCount(0);
+  await consent.check();
   await page.getByRole("button", { name: "Submit lesson request" }).click();
   await expect(
     page.getByText(/Your request is pending Hudson’s approval/),
   ).toBeVisible();
   expect(submitted?.email).toBe("alex@example.com");
   expect(submitted?.name).toBe("Alex Parent");
+  expect(submitted?.guardian).toBe(true);
 });
 test("FAQ keyboard interaction", async ({ page }) => {
   await page.goto("/faq");
