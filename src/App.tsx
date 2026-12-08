@@ -573,7 +573,7 @@ const legal: Record<string, { title: string; sections: [string, string][] }> = {
     sections: [
       [
         "Information we collect",
-        "We request adult or guardian contact information, lesson preferences, equipment needs, and the details needed to arrange coaching. Do not submit dates of birth, home addresses, schools, or sensitive information about children.",
+        "The booking form is for adults and parents or legal guardians. We request your contact information, lesson preferences, and equipment needs to arrange coaching. Children should not submit information directly. Please leave out dates of birth, home addresses, school names, and sensitive information about children.",
       ],
       [
         "How information is used",
@@ -585,7 +585,7 @@ const legal: Record<string, { title: string; sections: [string, string][] }> = {
       ],
       [
         "Your choices and retention",
-        "You may request access, correction, or deletion of your contact or booking records at any time using the business contact details on the Contact page. No promotional messages are sent without consent.",
+        "Use the Contact page to request access, correction, or deletion of your contact or booking records. Some records may need to be kept for tax or other required recordkeeping. No promotional messages are sent without consent.",
       ],
     ],
   },
