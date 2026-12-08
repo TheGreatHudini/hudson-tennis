@@ -32,7 +32,9 @@ for (const path of pages)
         "noindex,nofollow",
       );
   });
-test("booking CTA opens safe prelaunch interest flow", async ({ page }) => {
+test("booking CTA opens direct prelaunch interest form without login or CAPTCHA", async ({
+  page,
+}) => {
   await page.route("**/api/coach", async (route) => {
     await route.fulfill({
       status: 200,
@@ -49,11 +51,52 @@ test("booking CTA opens safe prelaunch interest flow", async ({ page }) => {
     page.getByRole("heading", { name: "First in line. First on court." }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Send verification code" }),
-  ).toBeDisabled();
-  await expect(
     page.getByRole("heading", { name: "Verify your email" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Register interest" }),
+  ).toBeEnabled();
+});
+test("direct live booking submits with contact details", async ({ page }) => {
+  let submitted: Record<string, unknown> | null = null;
+  await page.route("**/api/coach", async (route) => {
+    const body = route.request().postDataJSON() as {
+      action: string;
+      payload: Record<string, unknown>;
+    };
+    if (body.action === "catalog") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          mode: "live",
+          pricing: [
+            { id: "p1", lesson_type: "private", duration: 60, cents: 4000 },
+          ],
+          packages: [],
+          courts: [],
+        }),
+      });
+      return;
+    }
+    submitted = body.payload;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true, status: "pending" }),
+    });
+  });
+  await page.goto("/book");
+  await page.locator('input[name="preferred_local"]').fill("2027-01-01T10:00");
+  await page.locator('input[name="name"]').fill("Alex Parent");
+  await page.locator('input[name="email"]').fill("alex@example.com");
+  await page.locator('input[name="guardian"]').check();
+  await page.getByRole("button", { name: "Submit lesson request" }).click();
+  await expect(
+    page.getByText(/Your request is pending Hudson’s approval/),
   ).toBeVisible();
+  expect(submitted?.email).toBe("alex@example.com");
+  expect(submitted?.name).toBe("Alex Parent");
 });
 test("FAQ keyboard interaction", async ({ page }) => {
   await page.goto("/faq");

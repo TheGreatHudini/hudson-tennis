@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requestSchema } from "../../src/validation";
 import { bookingWindow } from "../../src/booking-window";
@@ -267,28 +267,82 @@ export async function onRequestPost({
         reviews: reviews.data,
       });
     }
-    const bearer = request.headers
-      .get("Authorization")
-      ?.match(/^Bearer (.+)$/)?.[1];
-    if (!bearer) return json({ error: "Please verify your email first." }, 401);
-    const { data: auth, error: authError } = await db.auth.getUser(bearer);
-    if (authError || !auth.user?.email_confirmed_at)
-      return json({ error: "Please verify your email again." }, 401);
-    const user = auth.user;
-    if (["interest", "request", "review"].includes(action)) {
+async function resolveCustomerId(
+  db: SupabaseClient<any>,
+  email: string,
+  name: string,
+) {
+  const normalized = email.trim().toLowerCase();
+  const { data: existing } = await db
+    .from("customers")
+    .select("id")
+    .ilike("email", normalized)
+    .maybeSingle();
+  if (existing?.id) return existing.id as string;
+
+  const { data: created, error } = await db.auth.admin.createUser({
+    email: normalized,
+    email_confirm: true,
+    user_metadata: { name },
+  });
+  if (created?.user?.id) return created.user.id;
+
+  if (db.auth.admin.listUsers) {
+    for (let page = 1; page <= 10; page++) {
+      const { data: listed } = await db.auth.admin.listUsers({
+        page,
+        perPage: 1000,
+      });
+      const match = listed?.users?.find(
+        (u) => u.email?.toLowerCase() === normalized,
+      );
+      if (match) {
+        if (!match.email_confirmed_at) {
+          await db.auth.admin.updateUserById(match.id, {
+            email_confirm: true,
+          });
+        }
+        return match.id;
+      }
+      if (!listed?.users || listed.users.length < 1000) break;
+    }
+  }
+  throw error || new Error("Unable to register contact details.");
+}
+function hasSpamLinks(text: string, maxLinks = 1) {
+  return (text.match(/https?:\/\/|www\./gi) || []).length > maxLinks;
+}
+    if (action === "interest" || action === "request") {
+      if (payload.website)
+        return json({ error: "Unable to accept this request." }, 400);
+      const v =
+        action === "request"
+          ? requestSchema.parse(payload)
+          : z
+              .object({
+                name: z.string().trim().min(2).max(100),
+                email: z
+                  .string()
+                  .trim()
+                  .email("Enter a valid email address.")
+                  .max(254),
+                phone: z.string().trim().max(30).optional().default(""),
+                message: z.string().trim().max(1000),
+                referral: z.string().trim().max(200),
+                guardian: z.literal(true),
+              })
+              .parse(payload);
       if (
-        !env.TURNSTILE_SECRET_KEY ||
-        !env.RATE_LIMIT_SALT ||
-        !env.PUBLIC_SITE_URL
-      )
-        return json(
-          { error: "Request protection is not configured yet." },
-          503,
-        );
+        hasSpamLinks(v.name, 0) ||
+        hasSpamLinks("goals" in v ? v.goals : v.message, 1)
+      ) {
+        return json({ error: "Unable to accept this request." }, 400);
+      }
       const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      const salt = env.RATE_LIMIT_SALT || env.SUPABASE_SERVICE_ROLE_KEY;
       for (const [key, limit] of [
-        [`user:${user.id}`, 8],
-        [`ip:${await hash(env.RATE_LIMIT_SALT + ip)}`, 25],
+        [`email:${await hash(salt + v.email.toLowerCase())}`, 5],
+        [`ip:${await hash(salt + ip)}`, 15],
       ] as const) {
         const { data, error } = await db.rpc("consume_rate", {
           p_key: key,
@@ -300,79 +354,9 @@ export async function onRequestPost({
             429,
           );
       }
-      if (payload.website)
-        return json({ error: "Unable to accept this request." }, 400);
-      const token = z.string().min(1).max(2048).parse(payload.turnstile);
-      const verification = await fetch(
-        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            secret: env.TURNSTILE_SECRET_KEY,
-            response: token,
-            remoteip: ip,
-          }),
-        },
-      );
-      const challenge = (await verification.json()) as {
-        success: boolean;
-        hostname: string;
-      };
-      if (
-        !challenge.success ||
-        challenge.hostname !== new URL(env.PUBLIC_SITE_URL).hostname
-      )
-        return json(
-          { error: "Please complete the security check again." },
-          400,
-        );
-      const { error: replayed } = await db
-        .from("used_challenges")
-        .insert({ digest: await hash(token) });
-      if (replayed)
-        return json({ error: "Please complete a new security check." }, 400);
-      if (action === "review") {
-        const v = z
-          .object({
-            display_name: z.string().trim().min(1).max(60),
-            body: z.string().trim().min(10).max(1500),
-            consent: z.literal(true),
-          })
-          .parse(payload);
-        const { data: lessons } = await db
-          .from("lessons")
-          .select("id")
-          .eq("customer_id", user.id)
-          .eq("status", "completed")
-          .limit(1);
-        if (!lessons?.length)
-          return json(
-            { error: "Reviews are available after a completed lesson." },
-            403,
-          );
-        const { error } = await db
-          .from("reviews")
-          .upsert(
-            { ...v, customer_id: user.id, approved: false },
-            { onConflict: "customer_id" },
-          );
-        if (error) throw error;
-        return json({ ok: true });
-      }
-      const v =
-        action === "request"
-          ? requestSchema.parse(payload)
-          : z
-              .object({
-                name: z.string().trim().min(2).max(100),
-                message: z.string().max(1000),
-                referral: z.string().max(200),
-                guardian: z.literal(true),
-              })
-              .parse(payload);
+      const customerId = await resolveCustomerId(db, v.email, v.name);
       const { error } = await db.rpc("submit_request", {
-        p_user: user.id,
+        p_user: customerId,
         p_data: v,
         p_interest: action === "interest",
       });
@@ -383,15 +367,16 @@ export async function onRequestPost({
           },
           400,
         );
-      if (action === "request" && user.email) {
+      if (action === "request") {
         await sendEmail(
           env,
-          user.email,
+          v.email,
           "Tennis lesson request received",
           "Thanks for requesting a lesson with Hudson Tennis Coaching! Your request is pending approval. No payment is due yet.",
         );
       }
 
+      const siteUrl = env.PUBLIC_SITE_URL || origin;
       await sendEmail(
         env,
         env.BREVO_SENDER_EMAIL,
@@ -399,7 +384,7 @@ export async function onRequestPost({
           ? "New interest registration"
           : "New tennis lesson request",
         "You have a new submission. View your dashboard at " +
-          env.PUBLIC_SITE_URL +
+          siteUrl +
           "/admin/",
       );
 
@@ -407,6 +392,60 @@ export async function onRequestPost({
         ok: true,
         status: action === "interest" ? "interest" : "pending",
       });
+    }
+    const bearer = request.headers
+      .get("Authorization")
+      ?.match(/^Bearer (.+)$/)?.[1];
+    if (!bearer) return json({ error: "Please verify your email first." }, 401);
+    const { data: auth, error: authError } = await db.auth.getUser(bearer);
+    if (authError || !auth.user?.email_confirmed_at)
+      return json({ error: "Please verify your email again." }, 401);
+    const user = auth.user;
+    if (action === "review") {
+      if (payload.website)
+        return json({ error: "Unable to accept this request." }, 400);
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      const salt = env.RATE_LIMIT_SALT || env.SUPABASE_SERVICE_ROLE_KEY;
+      for (const [key, limit] of [
+        [`user:${user.id}`, 8],
+        [`ip:${await hash(salt + ip)}`, 25],
+      ] as const) {
+        const { data, error } = await db.rpc("consume_rate", {
+          p_key: key,
+          p_limit: limit,
+        });
+        if (error || !data)
+          return json(
+            { error: "Too many attempts. Please try again later." },
+            429,
+          );
+      }
+      const v = z
+        .object({
+          display_name: z.string().trim().min(1).max(60),
+          body: z.string().trim().min(10).max(1500),
+          consent: z.literal(true),
+        })
+        .parse(payload);
+      const { data: lessons } = await db
+        .from("lessons")
+        .select("id")
+        .eq("customer_id", user.id)
+        .eq("status", "completed")
+        .limit(1);
+      if (!lessons?.length)
+        return json(
+          { error: "Reviews are available after a completed lesson." },
+          403,
+        );
+      const { error } = await db
+        .from("reviews")
+        .upsert(
+          { ...v, customer_id: user.id, approved: false },
+          { onConflict: "customer_id" },
+        );
+      if (error) throw error;
+      return json({ ok: true });
     }
     const { data: admin } = await db
       .from("administrators")

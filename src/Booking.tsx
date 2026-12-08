@@ -178,13 +178,9 @@ export function Auth({
   );
 }
 export function Interest() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [token, setToken] = useState("");
-  const [nonce, setNonce] = useState(0);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
-  if (!session) return <Auth onSession={setSession} />;
   if (done)
     return (
       <div className="notice success" role="status">
@@ -198,39 +194,58 @@ export function Interest() {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
         setBusy(true);
+        setMessage("");
         try {
           await api("interest", {
             name: f.get("name"),
+            email: f.get("email"),
+            phone: f.get("phone"),
             message: f.get("message"),
             referral: f.get("referral"),
             guardian: f.get("guardian") === "on",
             website: f.get("website"),
-            turnstile: token,
           });
           setDone(true);
         } catch (e) {
           setMessage((e as Error).message);
         } finally {
           setBusy(false);
-          setToken("");
-          setNonce((n) => n + 1);
         }
       }}
     >
       <div className="notice">
-        Verified as {session.user.email}. Interest registration only; no payment
-        or appointment reservation.
+        Interest registration only; no payment or appointment reservation.
       </div>
-      <label className="field">
-        Your name
-        <input
-          name="name"
-          required
-          minLength={2}
-          maxLength={100}
-          autoComplete="name"
-        />
-      </label>
+      <div className="form-grid">
+        <label className="field">
+          Your name
+          <input
+            name="name"
+            required
+            minLength={2}
+            maxLength={100}
+            autoComplete="name"
+          />
+        </label>
+        <label className="field">
+          Adult or guardian email
+          <input
+            name="email"
+            type="email"
+            required
+            maxLength={254}
+            autoComplete="email"
+          />
+        </label>
+        <label className="field">
+          Phone (optional)
+          <input type="tel" name="phone" maxLength={30} autoComplete="tel" />
+        </label>
+        <label className="field">
+          How did you hear about us? (optional)
+          <input name="referral" maxLength={200} />
+        </label>
+      </div>
       <label className="field">
         Tell us what you’re interested in
         <textarea
@@ -238,10 +253,6 @@ export function Interest() {
           maxLength={1000}
           placeholder="Private lessons, siblings learning together, your goals…"
         />
-      </label>
-      <label className="field">
-        How did you hear about us? (optional)
-        <input name="referral" maxLength={200} />
       </label>
       <label className="honeypot" aria-hidden="true">
         Website
@@ -252,8 +263,7 @@ export function Interest() {
         arranging my own lessons or a parent/legal guardian arranging lessons
         for a minor. I agree to be contacted about this request.
       </label>
-      <Turnstile onToken={setToken} nonce={nonce} />
-      <button className="button" disabled={busy || !token}>
+      <button className="button" disabled={busy}>
         {busy ? "Submitting…" : "Register interest"}
       </button>
       <p role="alert">{message}</p>
@@ -261,13 +271,10 @@ export function Interest() {
   );
 }
 export function Booking({ catalog }: { catalog: Row }) {
-  const [session, setSession] = useState<Session | null>(null);
   const [type, setType] = useState("private");
   const [duration, setDuration] = useState(60);
   const [participants, setParticipants] = useState(1);
   const [packageId, setPackageId] = useState("");
-  const [token, setToken] = useState("");
-  const [nonce, setNonce] = useState(0);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -277,7 +284,6 @@ export function Booking({ catalog }: { catalog: Row }) {
     (p) => p.lesson_type === type && p.duration === duration,
   );
   const pack = packages.find((p) => p.id === packageId);
-  if (!session) return <Auth onSession={setSession} />;
   if (done)
     return (
       <div className="notice success" role="status">
@@ -295,6 +301,7 @@ export function Booking({ catalog }: { catalog: Row }) {
         try {
           const data = requestSchema.parse({
             name: f.get("name"),
+            email: f.get("email"),
             phone: f.get("phone"),
             lesson_type: type,
             duration,
@@ -313,7 +320,6 @@ export function Booking({ catalog }: { catalog: Row }) {
           });
           await api("request", {
             ...data,
-            turnstile: token,
             website: f.get("website"),
           });
           setDone(true);
@@ -321,14 +327,12 @@ export function Booking({ catalog }: { catalog: Row }) {
           setMessage((e as Error).message);
         } finally {
           setBusy(false);
-          setToken("");
-          setNonce((n) => n + 1);
         }
       }}
     >
       <div className="notice">
-        Verified as {session.user.email}. All times are Pacific Time
-        (America/Los_Angeles). Requests do not reserve appointments.
+        All times are Pacific Time (America/Los_Angeles). Requests do not
+        reserve appointments.
       </div>
       <section className="form-section">
         <h2>01 / Your lesson</h2>
@@ -473,6 +477,16 @@ export function Booking({ catalog }: { catalog: Row }) {
             />
           </label>
           <label className="field">
+            Adult / guardian email
+            <input
+              name="email"
+              type="email"
+              required
+              maxLength={254}
+              autoComplete="email"
+            />
+          </label>
+          <label className="field">
             Phone (optional)
             <input type="tel" name="phone" maxLength={30} autoComplete="tel" />
           </label>
@@ -524,8 +538,7 @@ export function Booking({ catalog }: { catalog: Row }) {
           agree to be contacted about it, and will complete final participation
           documents before lessons.
         </label>
-        <Turnstile onToken={setToken} nonce={nonce} />
-        <button className="button" disabled={busy || !token}>
+        <button className="button" disabled={busy}>
           {busy ? "Submitting…" : "Submit lesson request"}
         </button>
         {message && (
@@ -540,8 +553,6 @@ export function Booking({ catalog }: { catalog: Row }) {
 
 export function Review() {
   const [session, setSession] = useState<Session | null>(null);
-  const [token, setToken] = useState("");
-  const [nonce, setNonce] = useState(0);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   if (!session) return <Auth onSession={setSession} />;
@@ -556,15 +567,12 @@ export function Review() {
             display_name: f.get("display_name"),
             body: f.get("body"),
             consent: f.get("consent") === "on",
-            turnstile: token,
           });
           setMessage("Thank you. Your review has been submitted for approval.");
         } catch (e) {
           setMessage((e as Error).message);
         } finally {
           setBusy(false);
-          setToken("");
-          setNonce((n) => n + 1);
         }
       }}
     >
@@ -585,8 +593,7 @@ export function Review() {
         <input type="checkbox" name="consent" required />I consent to
         publication of this review and display name after review by Hudson.
       </label>
-      <Turnstile onToken={setToken} nonce={nonce} />
-      <button className="button" disabled={!token || busy}>
+      <button className="button" disabled={busy}>
         Submit review
       </button>
       <p role="status">{message}</p>

@@ -9,8 +9,9 @@ const user = {
 const from = vi.fn();
 const rpc = vi.fn();
 const getUser = vi.fn();
+const createUser = vi.fn();
 vi.mock("@supabase/supabase-js", () => ({
-  createClient: () => ({ auth: { getUser }, from, rpc }),
+  createClient: () => ({ auth: { getUser, admin: { createUser } }, from, rpc }),
 }));
 const env = {
   SUPABASE_URL: "https://example.supabase.co",
@@ -39,6 +40,7 @@ const call = (
   });
 const request = {
   name: "Parent",
+  email: "parent@example.com",
   phone: "",
   lesson_type: "private",
   duration: 60,
@@ -58,6 +60,13 @@ const request = {
 beforeEach(() => {
   vi.clearAllMocks();
   getUser.mockResolvedValue({ data: { user }, error: null });
+  createUser.mockResolvedValue({ data: { user }, error: null });
+  from.mockReturnValue({
+    select: () => ({
+      ilike: () => ({ maybeSingle: async () => ({ data: { id: user.id } }) }),
+      eq: () => ({ maybeSingle: async () => ({ data: null }) }),
+    }),
+  });
   rpc.mockResolvedValue({ data: true, error: null });
 });
 describe("booking validation", () => {
@@ -124,56 +133,40 @@ describe("API boundaries", () => {
     });
     expect((await call("dashboard")).status).toBe(403);
   });
-  it("rejects honeypot before calling Turnstile", async () => {
-    const fetcher = vi.spyOn(globalThis, "fetch");
+  it("rejects honeypot", async () => {
     expect((await call("interest", { website: "spam" })).status).toBe(400);
-    expect(fetcher).not.toHaveBeenCalled();
-    fetcher.mockRestore();
+  });
+  it("rejects spam links", async () => {
+    expect(
+      (
+        await call("interest", {
+          name: "https://spam.example",
+          email: "parent@example.com",
+          message: "hi",
+          referral: "",
+          guardian: true,
+        })
+      ).status,
+    ).toBe(400);
   });
   it("enforces server rate limit", async () => {
     rpc.mockResolvedValue({ data: false });
-    expect((await call("interest")).status).toBe(429);
+    expect(
+      (
+        await call("interest", {
+          name: "Parent",
+          email: "parent@example.com",
+          message: "hi",
+          referral: "",
+          guardian: true,
+        })
+      ).status,
+    ).toBe(429);
   });
-  it("rejects invalid Turnstile token", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(new Response(JSON.stringify({ success: false }))),
-    );
-    expect((await call("interest", { turnstile: "bad" })).status).toBe(400);
-    vi.unstubAllGlobals();
-  });
-  it("rejects Turnstile wrong hostname", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(
-            JSON.stringify({ success: true, hostname: "attacker.example" }),
-          ),
-        ),
-    );
-    expect((await call("interest", { turnstile: "bad" })).status).toBe(400);
-    vi.unstubAllGlobals();
-  });
-  it("rejects replayed challenge", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(
-            JSON.stringify({ success: true, hostname: "tennis.example" }),
-          ),
-        ),
-    );
-    from.mockReturnValue({
-      insert: async () => ({ error: { code: "23505" } }),
-    });
-    expect((await call("interest", { turnstile: "used" })).status).toBe(400);
-    vi.unstubAllGlobals();
+  it("allows direct booking request without login or CAPTCHA", async () => {
+    const r = await call("request", request, { Authorization: "" });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, status: "pending" });
   });
   it("unconfigured service never pretends a booking succeeded", async () => {
     const r = await onRequestPost({
@@ -205,32 +198,14 @@ describe("request rejection guidance", () => {
   ])(
     "returns a useful safe failure from the booking endpoint",
     async (error, expected) => {
-      vi.stubGlobal(
-        "fetch",
-        vi
-          .fn()
-          .mockResolvedValue(
-            new Response(
-              JSON.stringify({ success: true, hostname: "tennis.example" }),
-            ),
-          ),
-      );
-      from.mockReturnValue({ insert: async () => ({ error: null }) });
       rpc.mockImplementation(async (name) =>
         name === "consume_rate"
           ? { data: true, error: null }
           : { data: null, error },
       );
-      try {
-        const response = await call("request", {
-          ...request,
-          turnstile: "test-challenge",
-        });
-        expect(response.status).toBe(400);
-        expect((await response.json()).error).toContain(expected);
-      } finally {
-        vi.unstubAllGlobals();
-      }
+      const response = await call("request", request, { Authorization: "" });
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toContain(expected);
     },
   );
 });

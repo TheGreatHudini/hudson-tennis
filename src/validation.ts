@@ -2,6 +2,7 @@ import { z } from "zod";
 export const requestSchema = z
   .object({
     name: z.string().trim().min(2).max(100),
+    email: z.string().trim().email("Enter a valid email address.").max(254),
     phone: z.string().trim().max(30),
     lesson_type: z.enum(["private", "group"]),
     duration: z.number().int().min(30).max(120),
