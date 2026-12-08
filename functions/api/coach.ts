@@ -7,6 +7,9 @@ export interface Env {
   TURNSTILE_SECRET_KEY: string;
   PUBLIC_SITE_URL: string;
   RATE_LIMIT_SALT: string;
+    BREVO_API_KEY: string;
+  BREVO_SENDER_EMAIL: string;
+  BREVO_SENDER_NAME: string;
 }
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -18,6 +21,49 @@ const json = (body: unknown, status = 200) =>
       "X-Robots-Tag": "noindex",
     },
   });
+async function sendEmail(
+  env: Env,
+  email: string,
+  subject: string,
+  message: string
+) {
+  if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL || !email) {
+    return false;
+  }
+
+  try {
+    const response = await fetch(
+      "https://api.brevo.com/v3/smtp/email",
+      {
+        method: "POST",
+        headers: {
+          "api-key": env.BREVO_API_KEY,
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify({
+          sender: {
+            name: env.BREVO_SENDER_NAME || "Hudson Tennis Coaching",
+            email: env.BREVO_SENDER_EMAIL
+          },
+          to: [{ email }],
+          subject,
+          textContent: message
+        }),
+        signal: AbortSignal.timeout(8000)
+      }
+    );
+
+    if (!response.ok) {
+      console.error("Brevo email failed", response.status);
+    }
+
+    return response.ok;
+  } catch {
+    console.error("Email delivery failed");
+    return false;
+  }
+}
 const editable: Record<string, string[]> = {
   business_settings: [
     "mode",
