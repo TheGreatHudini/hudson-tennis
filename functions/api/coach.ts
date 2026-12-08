@@ -426,7 +426,28 @@ export async function onRequestPost({
         p_court: v.court_id,
         p_purchase: v.purchase_id,
       });
-      return error ? json({ error: error.message }, 400) : json(data);
+            if (error) return json({ error: error.message }, 400);
+
+      try {
+        const { data: customer } = await db
+          .from("customers")
+          .select("email")
+          .eq("id", v.customer_id)
+          .single();
+
+        if (customer?.email) {
+          await sendEmail(
+            env,
+            customer.email,
+            "Your tennis lesson is confirmed!",
+            "Hudson has scheduled your tennis lesson. Please contact Hudson Tennis Coaching with any questions."
+          );
+        }
+      } catch {
+        console.error("Manual booking notification failed");
+      }
+
+      return json(data);
     }
     if (action === "save") {
       const v = z
