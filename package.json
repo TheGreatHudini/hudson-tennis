@@ -1,0 +1,45 @@
+{
+  "name": "hudson-tennis",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && tsc -p tsconfig.functions.json && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/postbuild.mjs",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "typecheck": "tsc -b && tsc -p tsconfig.functions.json",
+    "test": "vitest run && node scripts/test-database.mjs",
+    "test:browser": "playwright test",
+    "format": "prettier --write src functions tests scripts *.ts *.json",
+    "test:flows": "playwright test -c playwright.flows.config.ts"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
+    "@tailwindcss/vite": "4.3.5",
+    "lucide-react": "1.88.0",
+    "qrcode": "1.5.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.7",
+    "tailwindcss": "4.3.5",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.2",
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.6",
+    "@types/qrcode": "1.5.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "oxlint": "1.94.0",
+    "prettier": "3.10.2",
+    "sharp": "0.35.6",
+    "supabase": "3.5.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2",
+    "wrangler": "4.171.1"
+  }
+}

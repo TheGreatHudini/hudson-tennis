@@ -1,0 +1,450 @@
+import { createClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { requestSchema } from "../../src/validation";
+export interface Env {
+  SUPABASE_URL: string;
+  SUPABASE_SERVICE_ROLE_KEY: string;
+  TURNSTILE_SECRET_KEY: string;
+  PUBLIC_SITE_URL: string;
+  RATE_LIMIT_SALT: string;
+}
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Robots-Tag": "noindex",
+    },
+  });
+const editable: Record<string, string[]> = {
+  business_settings: [
+    "mode",
+    "launch_checks",
+    "buffer_minutes",
+    "max_daily_minutes",
+    "min_notice_hours",
+    "max_advance_days",
+    "max_pending",
+    "content",
+  ],
+  courts: [
+    "name",
+    "address",
+    "map_url",
+    "approved",
+    "enabled",
+    "closed",
+    "hours",
+    "season_start",
+    "season_end",
+    "instructions",
+  ],
+  pricing: ["lesson_type", "duration", "cents", "approved", "enabled"],
+  packages: ["lesson_type", "lessons", "cents", "enabled"],
+  equipment: ["quantity"],
+  availability: [
+    "weekday",
+    "override_date",
+    "start_time",
+    "end_time",
+    "enabled",
+  ],
+  blocked_dates: ["starts_at", "ends_at", "reason"],
+  customers: ["notes", "additional_verification", "deposit_required"],
+  reviews: ["approved"],
+  recurring_schedules: ["approved", "description"],
+};
+const tables = [
+  "business_settings",
+  "courts",
+  "pricing",
+  "packages",
+  "equipment",
+  "availability",
+  "blocked_dates",
+  "customers",
+  "booking_requests",
+  "lessons",
+  "package_purchases",
+  "payments",
+  "package_ledger",
+  "interests",
+  "reviews",
+  "blocked_customers",
+  "recurring_schedules",
+  "audit_records",
+];
+const id = z.string().uuid();
+const actionSchemas: Record<string, z.ZodType> = {
+  approve: z.object({
+    id,
+    court_id: id,
+    local_time: z.string().max(16).optional(),
+    purchase_id: z.union([id, z.literal("")]).optional(),
+  }),
+  decline: z.object({ id }),
+  flag: z.object({ id, value: z.boolean() }),
+  complete: z.object({ id }),
+  cancel: z.object({ id }),
+  weather: z.object({ id }),
+  reschedule: z.object({
+    id,
+    local_time: z.string().length(16),
+    court_id: id.nullable().optional(),
+  }),
+  purchase: z.object({
+    customer_id: id,
+    package_id: id,
+    participants: z.number().int().min(1).max(4),
+  }),
+  payment: z
+    .object({
+      lesson_id: id.nullable().optional(),
+      purchase_id: id.nullable().optional(),
+      cents: z.number().int().min(-10000000).max(10000000),
+      method: z.enum(["cash", "venmo"]),
+      idempotency_key: id,
+      note: z.string().max(500).optional(),
+    })
+    .refine((v) => !!v.lesson_id !== !!v.purchase_id),
+  adjust_package: z.object({
+    id,
+    delta: z.number().int().min(-100).max(100),
+    reason: z.string().min(5).max(500),
+  }),
+  block: z.object({
+    id,
+    value: z.boolean(),
+    reason: z.string().max(500).optional(),
+  }),
+};
+async function hash(value: string) {
+  return Array.from(
+    new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
+    ),
+  )
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+export async function onRequestPost({
+  request,
+  env,
+}: {
+  request: Request;
+  env: Env;
+}) {
+  try {
+    const origin = new URL(request.url).origin;
+    if (request.headers.get("Origin") !== origin)
+      return json({ error: "Invalid origin" }, 403);
+    if (!request.headers.get("Content-Type")?.startsWith("application/json"))
+      return json({ error: "JSON required" }, 415);
+    if (Number(request.headers.get("Content-Length") || 0) > 20000)
+      return json({ error: "Request too large" }, 413);
+    const raw = await request.text();
+    if (raw.length > 20000) return json({ error: "Request too large" }, 413);
+    const { action, payload } = z
+      .object({
+        action: z.string().max(50),
+        payload: z.record(z.string(), z.unknown()),
+      })
+      .parse(JSON.parse(raw));
+    if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+      if (action === "catalog") return json({ mode: "prelaunch" });
+      return json(
+        {
+          error:
+            "Online requests are not configured yet. Please check back soon.",
+        },
+        503,
+      );
+    }
+    const db = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const get = async (table: string) => {
+      const rows: Record<string, unknown>[] = [];
+      const order = table === 'blocked_customers' ? 'customer_id' : 'id';
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await db.from(table).select('*').order(order).range(offset, offset + 999);
+        if (error) throw error;
+        rows.push(...data);
+        if (data.length < 1000) return rows;
+      }
+    };
+    if (action === "catalog") {
+      const [settings, pricing, packages, courts, reviews] = await Promise.all([
+        db.from("business_settings").select("mode,content").single(),
+        db
+          .from("pricing")
+          .select("id,lesson_type,duration,cents")
+          .eq("approved", true)
+          .eq("enabled", true)
+          .order("duration"),
+        db
+          .from("packages")
+          .select("id,lesson_type,lessons,cents")
+          .eq("enabled", true),
+        db
+          .from("courts")
+          .select("id,name,instructions,map_url")
+          .eq("approved", true)
+          .eq("enabled", true)
+          .eq("closed", false),
+        db
+          .from("reviews")
+          .select("display_name,body")
+          .eq("approved", true)
+          .eq("consent", true),
+      ]);
+      if ([settings, pricing, packages, courts, reviews].some((r) => r.error))
+        return json({ error: "Configuration temporarily unavailable" }, 503);
+      return json({
+        mode: settings.data?.mode || "prelaunch",
+        content: settings.data?.content || {},
+        pricing: pricing.data,
+        packages: packages.data,
+        courts: courts.data,
+        reviews: reviews.data,
+      });
+    }
+    const bearer = request.headers
+      .get("Authorization")
+      ?.match(/^Bearer (.+)$/)?.[1];
+    if (!bearer) return json({ error: "Please verify your email first." }, 401);
+    const { data: auth, error: authError } = await db.auth.getUser(bearer);
+    if (authError || !auth.user?.email_confirmed_at)
+      return json({ error: "Please verify your email again." }, 401);
+    const user = auth.user;
+    if (["interest", "request", "review"].includes(action)) {
+      if (
+        !env.TURNSTILE_SECRET_KEY ||
+        !env.RATE_LIMIT_SALT ||
+        !env.PUBLIC_SITE_URL
+      )
+        return json(
+          { error: "Request protection is not configured yet." },
+          503,
+        );
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      for (const [key, limit] of [
+        [`user:${user.id}`, 8],
+        [`ip:${await hash(env.RATE_LIMIT_SALT + ip)}`, 25],
+      ] as const) {
+        const { data, error } = await db.rpc("consume_rate", {
+          p_key: key,
+          p_limit: limit,
+        });
+        if (error || !data)
+          return json(
+            { error: "Too many attempts. Please try again later." },
+            429,
+          );
+      }
+      if (payload.website)
+        return json({ error: "Unable to accept this request." }, 400);
+      const token = z.string().min(1).max(2048).parse(payload.turnstile);
+      const verification = await fetch(
+        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            secret: env.TURNSTILE_SECRET_KEY,
+            response: token,
+            remoteip: ip,
+          }),
+        },
+      );
+      const challenge = (await verification.json()) as {
+        success: boolean;
+        hostname: string;
+      };
+      if (
+        !challenge.success ||
+        challenge.hostname !== new URL(env.PUBLIC_SITE_URL).hostname
+      )
+        return json(
+          { error: "Please complete the security check again." },
+          400,
+        );
+      const { error: replayed } = await db
+        .from("used_challenges")
+        .insert({ digest: await hash(token) });
+      if (replayed)
+        return json({ error: "Please complete a new security check." }, 400);
+      if (action === "review") {
+        const v = z
+          .object({
+            display_name: z.string().trim().min(1).max(60),
+            body: z.string().trim().min(10).max(1500),
+            consent: z.literal(true),
+          })
+          .parse(payload);
+        const { data: lessons } = await db
+          .from("lessons")
+          .select("id")
+          .eq("customer_id", user.id)
+          .eq("status", "completed")
+          .limit(1);
+        if (!lessons?.length)
+          return json(
+            { error: "Reviews are available after a completed lesson." },
+            403,
+          );
+        const { error } = await db
+          .from("reviews")
+          .upsert(
+            { ...v, customer_id: user.id, approved: false },
+            { onConflict: "customer_id" },
+          );
+        if (error) throw error;
+        return json({ ok: true });
+      }
+      const v =
+        action === "request"
+          ? requestSchema.parse(payload)
+          : z
+              .object({
+                name: z.string().trim().min(2).max(100),
+                message: z.string().max(1000),
+                referral: z.string().max(200),
+                guardian: z.literal(true),
+              })
+              .parse(payload);
+      const { error } = await db.rpc("submit_request", {
+        p_user: user.id,
+        p_data: v,
+        p_interest: action === "interest",
+      });
+      if (error)
+        return json(
+          {
+            error:
+              "The request could not be accepted. Check your date and lesson options, or try again later. An existing or pending request may already be on file.",
+          },
+          400,
+        );
+      return json({
+        ok: true,
+        status: action === "interest" ? "interest" : "pending",
+      });
+    }
+    const { data: admin } = await db
+      .from("administrators")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!admin) return json({ error: "Administrator access required." }, 403);
+    if (action === "dashboard") {
+      const results = await Promise.all(
+        tables.map(async (t) => [t, await get(t)]),
+      );
+      return json(Object.fromEntries(results));
+    }
+    if (action === "manual") {
+      const v = z
+        .object({
+          customer_id: id,
+          court_id: id,
+          purchase_id: id.nullable(),
+          request: requestSchema,
+        })
+        .parse(payload);
+      const { data, error } = await db.rpc("manual_booking", {
+        p_actor: user.id,
+        p_customer: v.customer_id,
+        p_request: v.request,
+        p_court: v.court_id,
+        p_purchase: v.purchase_id,
+      });
+      return error ? json({ error: error.message }, 400) : json(data);
+    }
+    if (action === "save") {
+      const v = z
+        .object({
+          table: z.enum(Object.keys(editable) as [string, ...string[]]),
+          row: z.record(z.string(), z.unknown()),
+        })
+        .parse(payload);
+      const row: Record<string, unknown> = {};
+      for (const key of editable[v.table])
+        if (key in v.row) row[key] = v.row[key];
+      if (v.table === "business_settings") row.id = true;
+      else if (v.row.id !== undefined)
+        row.id =
+          v.table === "equipment"
+            ? z.enum(["adult", "junior"]).parse(v.row.id)
+            : id.parse(v.row.id);
+      if (v.table === "customers" && !row.id)
+        throw new Error("Customer id required");
+      if (v.table === "business_settings" && row.mode === "live") {
+        const checks = row.launch_checks as Record<string, boolean> | undefined;
+        if (
+          !checks ||
+          ![
+            "court_permission",
+            "licensing",
+            "insurance_waiver",
+            "age_requirements",
+            "contact",
+            "prices_records",
+          ].every((k) => checks[k] === true)
+        )
+          return json(
+            {
+              error:
+                "Confirm every launch requirement before enabling live mode.",
+            },
+            400,
+          );
+      }
+      if (
+        v.table === "courts" &&
+        row.map_url &&
+        !String(row.map_url).startsWith("https://")
+      )
+        return json({ error: "Map links must use HTTPS." }, 400);
+      const { error } = await db.rpc("admin_save", {
+        p_actor: user.id,
+        p_table: v.table,
+        p_row: row,
+      });
+      if (error) return json({ error: error.message }, 400);
+      return json({ ok: true });
+    }
+    if (action === "remove_block") {
+      const blockId = id.parse(payload.id);
+      const { error } = await db
+        .from("blocked_dates")
+        .delete()
+        .eq("id", blockId);
+      if (error) throw error;
+      await db
+        .from("audit_records")
+        .insert({ actor: user.id, event: "remove_block", record_id: blockId });
+      return json({ ok: true });
+    }
+    if (!actionSchemas[action]) return json({ error: "Unknown action" }, 400);
+    const { data, error } = await db.rpc("admin_action", {
+      p_actor: user.id,
+      p_action: action,
+      p_data: actionSchemas[action].parse(payload),
+    });
+    if (error) return json({ error: error.message }, 400);
+    return json(data);
+  } catch (error) {
+    if (error instanceof z.ZodError)
+      return json({ error: error.issues.map((i) => i.message).join(" ") }, 400);
+    return json(
+      {
+        error: "The service could not complete this request. Please try again.",
+      },
+      500,
+    );
+  }
+}
+export const onRequestGet = () => json({ error: "Method not allowed" }, 405);

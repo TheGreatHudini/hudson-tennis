@@ -1,0 +1,90 @@
+import { test, expect } from "@playwright/test";
+const pages = [
+  "/",
+  "/about",
+  "/lessons",
+  "/history",
+  "/faq",
+  "/book",
+  "/contact",
+  "/privacy",
+  "/terms",
+  "/cancellation",
+  "/waiver",
+  "/admin",
+];
+for (const path of pages)
+  test(`page ${path} renders without overflow`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(path);
+    await expect(page.locator("main")).toBeVisible();
+    await expect(page.locator("h1,h2").first()).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    expect(errors).toEqual([]);
+    if (path === "/admin")
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+        "content",
+        "noindex,nofollow",
+      );
+  });
+test("booking CTA opens safe prelaunch interest flow", async ({ page }) => {
+  await page.goto("/");
+  await page
+    .locator(".hero")
+    .getByRole("link", { name: "Book a Lesson", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "First in line. First on court." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Send verification code" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByText("Online requests are being set up."),
+  ).toBeVisible();
+});
+test("FAQ keyboard interaction", async ({ page }) => {
+  await page.goto("/faq");
+  const question = page
+    .locator("summary")
+    .filter({ hasText: "Who are lessons for?" });
+  await question.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/Children, teenagers, beginners/)).toBeVisible();
+});
+test("public pricing and records contain no unapproved prices or records", async ({
+  page,
+}) => {
+  await page.goto("/lessons");
+  await expect(page.getByText("$40", { exact: true })).toBeVisible();
+  await expect(page.getByText("$30", { exact: true })).toBeVisible();
+  await expect(page.getByText("$25", { exact: true })).toHaveCount(0);
+  await page.goto("/history");
+  await expect(page.getByRole("cell", { name: "Freshman" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Senior" })).toHaveCount(0);
+  await expect(page.getByText("76.1%", { exact: false })).toHaveCount(0);
+});
+test("navigation works on desktop and mobile", async ({ page }, info) => {
+  await page.goto("/");
+  if (info.project.name === "mobile")
+    await page.getByRole("button", { name: "Open menu" }).click();
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Your coach" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Hi, I’m Hudson." }),
+  ).toBeVisible();
+});
+test("capture homepage", async ({ page }, info) => {
+  await page.goto("/");
+  await page.screenshot({
+    path: `docs/home-${info.project.name}.png`,
+    fullPage: true,
+  });
+});
