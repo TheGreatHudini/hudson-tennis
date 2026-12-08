@@ -73,7 +73,7 @@ export const business = {
     ],
     [
       "How do I pay?",
-      "Pay by Cash or Venmo. There’s no payment when you request a lesson. If you choose a discounted package, Hudson will share payment instructions and confirm full payment before booking the first session.",
+      "Pay for a single lesson by Cash or Venmo on the day of the lesson. There’s no payment when you submit a request. If you choose a discounted package, Hudson will share payment instructions and confirm full payment before booking the first session.",
     ],
     [
       "Is my requested time reserved?",

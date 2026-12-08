@@ -585,7 +585,7 @@ const legal: Record<string, { title: string; sections: [string, string][] }> = {
       ],
       [
         "Your choices and retention",
-        "Use the Contact page to request access, correction, or deletion of your contact or booking records. Some records may need to be kept for tax or other required recordkeeping. No promotional messages are sent without consent.",
+        "Use the Contact page to request access, correction, or deletion of your contact or booking records. Hudson reviews unused inquiries and coaching notes after 12 months of inactivity and deletes what is no longer needed. Payment records are kept separately as required for tax and other recordkeeping. No promotional messages are sent without consent.",
       ],
     ],
   },
@@ -598,7 +598,7 @@ const legal: Record<string, { title: string; sections: [string, string][] }> = {
       ],
       [
         "Prices and payments",
-        "Prices are in US dollars. Group rates are per participant. Cash and Venmo payments are accepted. No payment is due when requesting a session. Discounted packages require full payment confirmed by Hudson before the first session can be booked. No credit card details are collected online.",
+        "Prices are in US dollars. Group rates are per participant. Single lessons are paid by Cash or Venmo on the day of the lesson. No payment is due when requesting a session. Discounted packages require full payment confirmed by Hudson before the first session can be booked. No credit card details are collected online.",
       ],
       [
         "Participation",
@@ -615,7 +615,7 @@ const legal: Record<string, { title: string; sections: [string, string][] }> = {
     sections: [
       [
         "Notice",
-        "Please provide at least 24 hours’ notice to cancel or reschedule a confirmed lesson.",
+        "Please give at least 24 hours’ notice if you need to cancel or reschedule. Late cancellations and missed lessons have no fee and do not use a package lesson.",
       ],
       [
         "Weather",
@@ -623,7 +623,7 @@ const legal: Record<string, { title: string; sections: [string, string][] }> = {
       ],
       [
         "Packages",
-        "Package lessons are tracked per session and weather cancellations preserve your remaining balance. Final refund and expiry terms are confirmed before package purchase.",
+        "Hudson will tell you the last available Bellingham lesson dates before you buy a package. Unused lessons can be rescheduled while sessions are available. When Hudson's Bellingham coaching ends, any unused lessons will be refunded at the per-lesson price you paid for the package.",
       ],
     ],
   },
