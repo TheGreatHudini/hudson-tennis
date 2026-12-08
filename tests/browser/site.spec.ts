@@ -33,6 +33,13 @@ for (const path of pages)
       );
   });
 test("booking CTA opens safe prelaunch interest flow", async ({ page }) => {
+    await page.route("**/api/coach", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ mode: "prelaunch" }),
+    });
+  });
   await page.goto("/");
   await page
     .locator(".hero")
