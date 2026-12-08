@@ -312,6 +312,91 @@ async function resolveCustomerId(
 function hasSpamLinks(text: string, maxLinks = 1) {
   return (text.match(/https?:\/\/|www\./gi) || []).length > maxLinks;
 }
+    if (action === "send_otp") {
+      const v = z
+        .object({
+          email: z.string().trim().email("Enter a valid email address.").max(254),
+          admin: z.boolean().optional().default(false),
+        })
+        .parse(payload);
+      const normalized = v.email.toLowerCase();
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      const salt = env.RATE_LIMIT_SALT || env.SUPABASE_SERVICE_ROLE_KEY;
+      for (const [key, limit] of [
+        [`otp_email:${await hash(salt + normalized)}`, 5],
+        [`otp_ip:${await hash(salt + ip)}`, 10],
+      ] as const) {
+        const { data, error } = await db.rpc("consume_rate", {
+          p_key: key,
+          p_limit: limit,
+        });
+        if (error || !data)
+          return json(
+            { error: "Too many attempts. Please try again later." },
+            429,
+          );
+      }
+
+      let targetUserId: string | null = null;
+      if (v.admin) {
+        if (db.auth.admin.listUsers) {
+          for (let page = 1; page <= 10; page++) {
+            const { data: listed } = await db.auth.admin.listUsers({
+              page,
+              perPage: 1000,
+            });
+            const match = listed?.users?.find(
+              (u) => u.email?.toLowerCase() === normalized,
+            );
+            if (match) {
+              const { data: adminRow } = await db
+                .from("administrators")
+                .select("user_id")
+                .eq("user_id", match.id)
+                .maybeSingle();
+              if (adminRow?.user_id) targetUserId = match.id;
+              break;
+            }
+            if (!listed?.users || listed.users.length < 1000) break;
+          }
+        }
+      } else {
+        const { data: cust } = await db
+          .from("customers")
+          .select("id")
+          .ilike("email", normalized)
+          .maybeSingle();
+        if (cust?.id) {
+          const { data: completed } = await db
+            .from("lessons")
+            .select("id")
+            .eq("customer_id", cust.id)
+            .eq("status", "completed")
+            .limit(1);
+          if (completed?.length) targetUserId = cust.id as string;
+        }
+      }
+
+      if (targetUserId && db.auth.admin.generateLink) {
+        const { data: linkData, error: linkErr } =
+          await db.auth.admin.generateLink({
+            type: "magiclink",
+            email: normalized,
+          });
+        const otp = linkData?.properties?.email_otp;
+        if (!linkErr && otp) {
+          await sendEmail(
+            env,
+            normalized,
+            v.admin
+              ? "Your Hudson Tennis admin sign-in code"
+              : "Your Hudson Tennis verification code",
+            `Your one-time verification code is: ${otp}\n\nEnter this code on the sign-in screen. It expires shortly.`,
+          );
+        }
+      }
+      return json({ ok: true });
+    }
     if (action === "interest" || action === "request") {
       if (payload.website)
         return json({ error: "Unable to accept this request." }, 400);

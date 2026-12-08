@@ -1,72 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { api, requestSchema, supabase } from "./lib";
 import type { Row } from "./lib";
 import { money } from "./content";
-declare global {
-  interface Window {
-    turnstile?: {
-      render: (el: HTMLElement, options: Row) => string;
-      remove: (id: string) => void;
-      reset: (id: string) => void;
-    };
-  }
-}
-export function Turnstile({
-  onToken,
-  nonce = 0,
-}: {
-  onToken: (token: string) => void;
-  nonce?: number;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const cb = useRef(onToken);
-  useEffect(() => {
-    cb.current = onToken;
-  }, [onToken]);
-  useEffect(() => {
-    const key = import.meta.env.VITE_TURNSTILE_SITE_KEY;
-    if (!key) return;
-    let id: string | undefined;
-    let canceled = false;
-    const render = () => {
-      if (!canceled && ref.current && window.turnstile)
-        id = window.turnstile.render(ref.current, {
-          sitekey: key,
-          callback: (t: string) => cb.current(t),
-          "expired-callback": () => cb.current(""),
-          "error-callback": () => cb.current(""),
-        });
-    };
-    let script = document.querySelector<HTMLScriptElement>("#turnstile-script");
-    if (window.turnstile) render();
-    else {
-      if (!script) {
-        script = document.createElement("script");
-        script.id = "turnstile-script";
-        script.src =
-          "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-        script.async = true;
-        document.head.append(script);
-      }
-      script.addEventListener("load", render);
-    }
-    return () => {
-      canceled = true;
-      script?.removeEventListener("load", render);
-      if (id) window.turnstile?.remove(id);
-    };
-  }, [nonce]);
-  return (
-    <div ref={ref}>
-      {!import.meta.env.VITE_TURNSTILE_SITE_KEY && (
-        <p className="notice">
-          Online requests are being set up. Please check back soon.
-        </p>
-      )}
-    </div>
-  );
-}
 export function Auth({
   admin = false,
   onSession,
@@ -77,8 +13,6 @@ export function Auth({
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
-  const [token, setToken] = useState("");
-  const [nonce, setNonce] = useState(0);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -109,11 +43,7 @@ export function Auth({
               if (error) throw error;
               onSession(data.session);
             } else {
-              const { error } = await supabase.auth.signInWithOtp({
-                email,
-                options: { shouldCreateUser: !admin, captchaToken: token },
-              });
-              if (error) throw error;
+              await api("send_otp", { email, admin });
               setSent(true);
               setMessage("Check your email for a verification code.");
             }
@@ -121,13 +51,11 @@ export function Auth({
             setMessage((e as Error).message);
           } finally {
             setBusy(false);
-            setToken("");
-            setNonce((n) => n + 1);
           }
         }}
       >
         <label className="field">
-          Adult or guardian email
+          {admin ? "Admin email" : "Adult or guardian email"}
           <input
             type="email"
             required
@@ -137,7 +65,7 @@ export function Auth({
             disabled={sent}
           />
         </label>
-        {sent ? (
+        {sent && (
           <label className="field">
             Email verification code
             <input
@@ -148,13 +76,8 @@ export function Auth({
               inputMode="numeric"
             />
           </label>
-        ) : (
-          <Turnstile onToken={setToken} nonce={nonce} />
         )}
-        <button
-          className="button"
-          disabled={busy || !supabase || (!sent && !token)}
-        >
+        <button className="button" disabled={busy || !supabase}>
           {busy
             ? "Please wait…"
             : sent

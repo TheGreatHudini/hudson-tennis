@@ -38,6 +38,21 @@ export function Button({
   );
 }
 function TennisArtwork({ portrait = false }: { portrait?: boolean }) {
+  const src = portrait ? b.portrait : b.actionPhoto;
+  if (src) {
+    return (
+      <img
+        className="editorial-photo"
+        src={src}
+        alt={
+          portrait
+            ? "Hudson Daughters, tennis coach"
+            : "Hudson Daughters coaching on court in Bellingham"
+        }
+        loading="lazy"
+      />
+    );
+  }
   const strings = portrait ? "strings-about" : "strings-home";
   const ball = portrait ? "ball-about" : "ball-home";
   return (
@@ -498,8 +513,8 @@ function History() {
         <h2>Experience worth sharing.</h2>
         <p>{b.experience}</p>
         <p>
-          Team of the Month recognition in 2023. Nominated for team captain
-          during sophomore, junior and senior years; not appointed captain.
+          Team of the Month recognition in 2023. Three-time varsity team captain
+          nominee (sophomore, junior, and senior seasons).
         </p>
       </div>
       <Button />
@@ -571,9 +586,9 @@ function Lessons({ catalog }: { catalog: Row }) {
           · Match preparation · Serving practice · General skill improvement.
         </p>
         <p>
-          Interested in a shorter or longer lesson, weekly sessions, or a custom
-          schedule? Include your preferences in your request. Additional
-          durations will be published once approved.
+          Select 30, 45, 60, 90, or 120-minute sessions when you request a
+          lesson, or include weekly and custom schedule preferences in your
+          notes.
         </p>
       </section>
       <CTA />

@@ -168,6 +168,22 @@ describe("API boundaries", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ ok: true, status: "pending" });
   });
+  it("rate-limits send_otp and never enumerates non-admins", async () => {
+    const ok = await call(
+      "send_otp",
+      { email: "anyone@example.com", admin: true },
+      { Authorization: "" },
+    );
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ ok: true });
+    rpc.mockResolvedValue({ data: false });
+    const limited = await call(
+      "send_otp",
+      { email: "anyone@example.com", admin: true },
+      { Authorization: "" },
+    );
+    expect(limited.status).toBe(429);
+  });
   it("unconfigured service never pretends a booking succeeded", async () => {
     const r = await onRequestPost({
       env: { ...env, SUPABASE_URL: "" },

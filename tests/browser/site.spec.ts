@@ -182,4 +182,5 @@ test("trailing-slash routes keep page titles and admin noindex", async ({
     "content",
     "noindex,nofollow",
   );
+  await expect(page.getByLabel("Admin email")).toBeVisible();
 });

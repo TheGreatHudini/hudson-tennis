@@ -84,7 +84,7 @@ export const business = {
     ],
     [
       "Where do lessons take place?",
-      "Lessons will take place at approved courts in Bellingham. Court permissions are being confirmed; your location will be agreed before a lesson is approved. This is an independent business with no school or district affiliation.",
+      "Lessons take place at Bellingham, Squalicum, or Sehome High School courts, subject to school practices, matches, weather, and school events. Hudson confirms the exact court before your lesson is approved. This is an independent business with no school or district affiliation.",
     ],
     [
       "What happens if it rains?",
@@ -92,7 +92,7 @@ export const business = {
     ],
     [
       "How do I pay?",
-      "Cash and eligible business Venmo payments are planned. No payments are collected before launch. Payment details will be provided only after confirmation.",
+      "Cash and Venmo are accepted. No online card payments are collected—payment details are shared only after Hudson confirms your lesson.",
     ],
     [
       "Is my requested time reserved?",
