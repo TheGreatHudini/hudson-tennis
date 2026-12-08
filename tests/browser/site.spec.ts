@@ -51,8 +51,8 @@ test("booking CTA opens safe prelaunch interest flow", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Send verification code" }),
   ).toBeDisabled();
-  await expect(
-    page.getByText("Online requests are being set up."),
+    await expect(
+    page.getByRole("heading", { name: "Verify your email" }),
   ).toBeVisible();
 });
 test("FAQ keyboard interaction", async ({ page }) => {
