@@ -33,7 +33,7 @@ for (const path of pages)
       );
   });
 test("booking CTA opens safe prelaunch interest flow", async ({ page }) => {
-    await page.route("**/api/coach", async (route) => {
+  await page.route("**/api/coach", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -51,7 +51,7 @@ test("booking CTA opens safe prelaunch interest flow", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Send verification code" }),
   ).toBeDisabled();
-    await expect(
+  await expect(
     page.getByRole("heading", { name: "Verify your email" }),
   ).toBeVisible();
 });
@@ -94,4 +94,38 @@ test("capture homepage", async ({ page }, info) => {
     path: `docs/home-${info.project.name}.png`,
     fullPage: true,
   });
+});
+
+test("live duration pricing and photo-free pages", async ({ page }) => {
+  await page.route("**/api/coach", (route) =>
+    route.fulfill({
+      json: {
+        mode: "live",
+        pricing: [
+          { id: "p30", lesson_type: "private", duration: 30, cents: 2500 },
+          { id: "p60", lesson_type: "private", duration: 60, cents: 4000 },
+          { id: "g60", lesson_type: "group", duration: 60, cents: 3000 },
+        ],
+      },
+    }),
+  );
+  await page.goto("/lessons");
+  await expect(
+    page.locator(".other-durations").getByText("$25", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "No package purchases or payments are accepted during prelaunch.",
+      { exact: false },
+    ),
+  ).toHaveCount(0);
+  await page.goto("/about");
+  await expect(
+    page.getByRole("img", {
+      name: "Tennis racket and ball on an illustrated blue court",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/photograph goes here|photography coming soon/),
+  ).toHaveCount(0);
 });

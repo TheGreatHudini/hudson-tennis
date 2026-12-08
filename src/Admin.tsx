@@ -100,6 +100,138 @@ const editableFields: Record<string, string[]> = {
   reviews: ["approved"],
   recurring_schedules: ["description", "approved"],
 };
+const weekdays = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+const launchLabels: Record<string, string> = {
+  court_permission: "Permission to coach at the selected courts",
+  licensing: "Business licensing requirements reviewed",
+  insurance_waiver: "Insurance and participant waiver ready",
+  age_requirements: "Age and guardian requirements reviewed",
+  contact: "Business contact information confirmed",
+  prices_records: "Prices and public records verified",
+};
+function SettingsObject({
+  name,
+  value,
+  onChange,
+}: {
+  name: string;
+  value: Row;
+  onChange: (v: Row) => void;
+}) {
+  if (name === "hours")
+    return (
+      <fieldset className="settings-group">
+        <legend>Court hours · Pacific time</legend>
+        {weekdays.map((day, i) => (
+          <div className="hours-row" key={day}>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={!!value[i]}
+                onChange={(e) => {
+                  const next = { ...value };
+                  if (e.target.checked) next[i] = ["09:00", "17:00"];
+                  else delete next[i];
+                  onChange(next);
+                }}
+              />
+              {day}
+            </label>
+            <label className="field">
+              <span className="sr-only">{day} opening time</span>
+              <input
+                type="time"
+                required={!!value[i]}
+                disabled={!value[i]}
+                value={value[i]?.[0] || ""}
+                onChange={(e) =>
+                  onChange({ ...value, [i]: [e.target.value, value[i][1]] })
+                }
+              />
+            </label>
+            <label className="field">
+              <span className="sr-only">{day} closing time</span>
+              <input
+                type="time"
+                required={!!value[i]}
+                disabled={!value[i]}
+                value={value[i]?.[1] || ""}
+                onChange={(e) =>
+                  onChange({ ...value, [i]: [value[i][0], e.target.value] })
+                }
+              />
+            </label>
+          </div>
+        ))}
+      </fieldset>
+    );
+  if (name === "launch_checks")
+    return (
+      <fieldset className="settings-group">
+        <legend>Ready to accept bookings</legend>
+        <p className="small">
+          Confirm each item only when it is complete. These checks are required
+          before live bookings can open.
+        </p>
+        {Object.entries(launchLabels).map(([key, label]) => (
+          <label className="checkbox" key={key}>
+            <input
+              type="checkbox"
+              checked={value[key] === true}
+              onChange={(e) => onChange({ ...value, [key]: e.target.checked })}
+            />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+    );
+  return (
+    <fieldset className="settings-group">
+      <legend>Public website content</legend>
+      <p className="small">
+        Leave a field empty to use the original site copy. No personal photo is
+        needed.
+      </p>
+      {["biography", "experience", "email", "phone", "highlights"].map(
+        (key) => (
+          <label className="field" key={key}>
+            {key === "highlights"
+              ? "Highlights (one per line)"
+              : key.charAt(0).toUpperCase() + key.slice(1)}
+            <textarea
+              value={
+                Array.isArray(value[key])
+                  ? value[key].join("\n")
+                  : value[key] || ""
+              }
+              onChange={(e) => {
+                const next = { ...value };
+                if (!e.target.value.trim()) delete next[key];
+                else
+                  next[key] =
+                    key === "highlights"
+                      ? e.target.value
+                          .split("\n")
+                          .map((s) => s.trim())
+                          .filter(Boolean)
+                      : e.target.value;
+                onChange(next);
+              }}
+            />
+          </label>
+        ),
+      )}
+    </fieldset>
+  );
+}
 function Editor({
   table,
   row,
@@ -128,10 +260,117 @@ function Editor({
         }
       }}
     >
-      <h3>{row.name || row.id || "New entry"}</h3>
+      <h3>{row.name || labels[table] || "Edit details"}</h3>
       <div className="form-grid">
         {editableFields[table].map((k) => {
           const v = value[k];
+          if (k === "cents")
+            return (
+              <label className="field" key={k}>
+                Price in dollars
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  required
+                  value={v / 100}
+                  onChange={(e) =>
+                    setValue({
+                      ...value,
+                      cents: Math.round(Number(e.target.value) * 100),
+                    })
+                  }
+                />
+              </label>
+            );
+          if (["hours", "launch_checks", "content"].includes(k))
+            return (
+              <SettingsObject
+                key={k}
+                name={k}
+                value={v || {}}
+                onChange={(next) => setValue({ ...value, [k]: next })}
+              />
+            );
+          if (k === "mode")
+            return (
+              <label className="field" key={k}>
+                Booking status
+                <select
+                  value={v}
+                  onChange={(e) => setValue({ ...value, [k]: e.target.value })}
+                >
+                  <option value="prelaunch">
+                    Prelaunch · collect interest only
+                  </option>
+                  <option value="live">Live · accept lesson requests</option>
+                </select>
+              </label>
+            );
+          if (k === "weekday")
+            return (
+              <label className="field" key={k}>
+                Day of the week
+                <select
+                  value={v ?? ""}
+                  onChange={(e) =>
+                    setValue({
+                      ...value,
+                      weekday:
+                        e.target.value === "" ? null : Number(e.target.value),
+                      override_date: null,
+                    })
+                  }
+                >
+                  <option value="">Use a specific date instead</option>
+                  {weekdays.map((day, i) => (
+                    <option key={day} value={i}>
+                      {day}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          if (
+            [
+              "start_time",
+              "end_time",
+              "override_date",
+              "season_start",
+              "season_end",
+            ].includes(k)
+          )
+            return (
+              <label className="field" key={k}>
+                {k.replaceAll("_", " ")}
+                <input
+                  type={k.endsWith("time") ? "time" : "date"}
+                  value={v ?? ""}
+                  onChange={(e) =>
+                    setValue({
+                      ...value,
+                      [k]: e.target.value || null,
+                      ...(k === "override_date" && e.target.value
+                        ? { weekday: null }
+                        : {}),
+                    })
+                  }
+                />
+              </label>
+            );
+          if (k === "lesson_type")
+            return (
+              <label className="field" key={k}>
+                Lesson type
+                <select
+                  value={v}
+                  onChange={(e) => setValue({ ...value, [k]: e.target.value })}
+                >
+                  <option value="private">Private coaching</option>
+                  <option value="group">Small group</option>
+                </select>
+              </label>
+            );
           if (typeof v === "boolean")
             return (
               <label className="checkbox" key={k}>
@@ -185,25 +424,26 @@ function Editor({
       </div>
       {table === "business_settings" && (
         <p className="small">
-          Set mode to live only after all six launch checks are true. Money
-          values are integer cents. Content fields can override biography,
-          email, phone, portrait, actionPhoto, and highlights. Review all legal
-          drafts separately.
+          Open live bookings only after all six launch checks are complete.
+          Review all legal drafts separately. Changes are applied when you save.
         </p>
       )}
       {table === "courts" && (
         <p className="small">
-          Hours use weekday keys 0 (Sunday)–6 (Saturday), each containing
-          [opening, closing] in Pacific time. No court hours means no approvals.
+          Select the days this court is available and enter opening and closing
+          times. All times are Pacific. Closed days cannot accept bookings.
         </p>
       )}
       {table === "availability" && (
         <p className="small">
-          Set either weekday (0–6) or override date (YYYY-MM-DD), leaving the
-          other blank. A disabled date override blocks that whole date.
+          Choose a weekly day or a specific date. A specific date replaces the
+          weekly schedule. A disabled date override blocks that whole date.
         </p>
       )}
-      <button className="button" disabled={saving || error === "Enter valid JSON before saving."}>
+      <button
+        className="button"
+        disabled={saving || error === "Enter valid JSON before saving."}
+      >
         Save changes
       </button>
       {error && <p role="alert">{error}</p>}
@@ -794,8 +1034,8 @@ export function Admin() {
           <h3>Weather-affected lessons</h3>
           <p>
             Mark selected lessons as weather canceled. Package balances are
-            preserved. Contact customers directly; automated notifications are
-            not configured.
+            preserved. Check that the customer receives the weather notice;
+            contact them directly if delivery fails.
           </p>
           <form
             onSubmit={async (e) => {

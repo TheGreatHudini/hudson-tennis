@@ -1,4 +1,4 @@
-# Content and photography
+# Website content and artwork
 
 ## Text and verified accomplishments
 
@@ -6,18 +6,13 @@
 
 Policy drafts are in `src/App.tsx`; review them professionally before launch. Never add invented reviews, credentials, school affiliations, or court-use permission.
 
-After connecting the backend, Settings → Business & launch → content accepts public overrides for `biography`, `experience`, `email`, `phone`, `portrait`, `actionPhoto`, and `highlights`. These are public fields: never put private customer notes in them. Customer notes have their own private editor. Source configuration remains the fallback and is used for prerendered HTML, so rebuild after changing permanent public copy to keep the static snapshot aligned.
+After connecting the backend, Settings → Business & launch → content accepts public overrides for `biography`, `experience`, `email`, `phone`, and `highlights`. These are public fields: never put private customer notes in them. Customer notes have their own private editor. Source configuration remains the fallback and is used for prerendered HTML, so rebuild after changing permanent public copy to keep the static snapshot aligned.
 
-Prices and package offers are editable through their dedicated settings. Unapproved durations remain hidden until both approved and enabled. Money is entered as integer cents: 4000 means $40. Court hours and complex content fields use a JSON editor with examples in SETUP.md; simple values have individual fields.
+Prices and package offers are editable through their dedicated settings. Unapproved durations remain hidden until both approved and enabled. Prices are entered in dollars; the editor converts them to integer cents for storage. Court hours use weekday toggles and time fields. Launch checks use checkboxes, and public content uses labeled text fields.
 
-## Photographs
+## Artwork
 
-1. Export optimized WebP/JPEG files, ideally under 250–400 KB each. Use a portrait crop for the coach image and an action/court crop for the hero.
-2. Add them under `public/photos/`, e.g. `hudson-portrait.webp` and `hudson-serving.webp`.
-3. Set `portrait: '/photos/hudson-portrait.webp'` and `actionPhoto: '/photos/hudson-serving.webp'` in `src/content.ts`, or the corresponding public content settings.
-4. Rebuild and check desktop and mobile crops. Update alt text in `Photo` if the image subject differs.
-
-Until real photos are supplied, the site displays explicitly labeled tennis illustrations. It does not represent stock images or generated people as Hudson. Participant photos require appropriate separate permission.
+The website uses original racket-and-court artwork built into `TennisArtwork` in `src/App.tsx`. No personal photograph or portrait is required. The navy, blue, and lime design is in `src/redesign.css`. There are no photo placeholders or external image dependencies.
 
 ## Referrals and reviews
 

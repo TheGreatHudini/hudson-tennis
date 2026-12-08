@@ -14,6 +14,7 @@ import type { Row } from "./lib";
 import { Booking, Interest, Review } from "./Booking";
 const Admin = lazy(() => import("./Admin").then((m) => ({ default: m.Admin })));
 import "./App.css";
+import "./redesign.css";
 const nav = [
   ["/about", "Your coach"],
   ["/lessons", "Lessons & pricing"],
@@ -36,38 +37,114 @@ export function Button({
     </Link>
   );
 }
-function Photo({ portrait = false }: { portrait?: boolean }) {
-  const src = portrait ? b.portrait : b.actionPhoto;
-  return src ? (
-    <img
-      className="editorial-photo"
-      src={src}
-      alt={
-        portrait
-          ? "Hudson Daughters, tennis coach"
-          : "Tennis coaching in Bellingham"
-      }
-      loading="lazy"
-    />
-  ) : (
+function TennisArtwork({ portrait = false }: { portrait?: boolean }) {
+  const strings = portrait ? "strings-about" : "strings-home";
+  const ball = portrait ? "ball-about" : "ball-home";
+  return (
     <div
-      className={`court-art ${portrait ? "portrait" : ""}`}
+      className="tennis-art"
       role="img"
-      aria-label="Illustrated tennis court; photography placeholder"
+      aria-label="Tennis racket and ball on an illustrated blue court"
     >
-      <div className="court-lines" />
-      <div className="ball" />
-      <span className="art-label">
-        {portrait ? "COACH PORTRAIT" : "BELLINGHAM · WASHINGTON"}
-        <small>
-          {portrait
-            ? "Your photograph goes here"
-            : "Court illustration · photography coming soon"}
-        </small>
-      </span>
-      <span className="art-number">
-        {portrait ? "HD" : "01 / LOVE THE GAME"}
-      </span>
+      <div className="art-topline">
+        <span>HUDSON / ON COURT</span>
+        <span>BELLINGHAM, WA</span>
+      </div>
+      <svg viewBox="0 0 600 630" aria-hidden="true">
+        <defs>
+          <pattern
+            id={strings}
+            width="13"
+            height="13"
+            patternUnits="userSpaceOnUse"
+          >
+            <path d="M13 0H0V13" fill="none" stroke="#c6d6e8" strokeWidth="1" />
+          </pattern>
+          <radialGradient id={ball} cx="30%" cy="25%">
+            <stop stopColor="#eeff92" />
+            <stop offset="1" stopColor="#b9df32" />
+          </radialGradient>
+        </defs>
+        <path d="M-80 145L530 -40L780 670L100 850Z" fill="#244d85" />
+        <g
+          fill="none"
+          stroke="#b4c7e1"
+          strokeWidth="2"
+          opacity=".5"
+          transform="rotate(-17 300 300)"
+        >
+          <path d="M30 -80H540V720H30Z M90 -80V720 M480 -80V720 M30 315H540 M90 110H480V520H90Z M285 110V520" />
+        </g>
+        <ellipse
+          cx="320"
+          cy="465"
+          rx="160"
+          ry="38"
+          fill="#0a193b"
+          opacity=".28"
+          transform="rotate(-28 320 465)"
+        />
+        <g transform="rotate(31 300 295)">
+          <path
+            d="M236 307L285 426H305L354 307 M286 426V514H304V426"
+            fill="none"
+            stroke="#101e32"
+            strokeWidth="14"
+            strokeLinejoin="round"
+          />
+          <ellipse
+            cx="295"
+            cy="210"
+            rx="115"
+            ry="150"
+            fill="#172e4f"
+            stroke="#d8ed6a"
+            strokeWidth="12"
+          />
+          <ellipse
+            cx="295"
+            cy="210"
+            rx="103"
+            ry="137"
+            fill={`url(#${strings})`}
+            stroke="#eff5c5"
+            strokeWidth="3"
+          />
+          <path d="M283 437H307V535Q295 544 283 535Z" fill="#eff0e8" />
+          <path
+            d="M283 450L307 442M283 468L307 460M283 486L307 478M283 504L307 496M283 522L307 514"
+            stroke="#a0a99e"
+            strokeWidth="2"
+          />
+        </g>
+        <ellipse
+          cx="449"
+          cy="478"
+          rx="56"
+          ry="19"
+          fill="#09182f"
+          opacity=".4"
+        />
+        <circle cx="429" cy="430" r="51" fill={`url(#${ball})`} />
+        <path
+          d="M395 392Q441 425 399 470M457 388Q420 428 467 463"
+          fill="none"
+          stroke="#f9ffe1"
+          strokeWidth="4"
+        />
+      </svg>
+      <div className="art-bottomline">
+        <span>
+          LESS SCROLL.
+          <br />
+          <strong>MORE COURT.</strong>
+        </span>
+        <span className="art-seal">
+          PLAY
+          <br />
+          YOUR WAY ↗
+        </span>
+      </div>
     </div>
   );
 }
@@ -105,7 +182,17 @@ function Prices({ catalog }: { catalog: Row }) {
               : "One player. Your goals. A lesson that meets you where you are."}
           </p>
           {pricing
-            .filter((p) => p.lesson_type === type)
+            .filter(
+              (p) =>
+                p.lesson_type === type &&
+                p.duration ===
+                  (pricing.some(
+                    (item) => item.lesson_type === type && item.duration === 60,
+                  )
+                    ? 60
+                    : pricing.find((item) => item.lesson_type === type)
+                        ?.duration),
+            )
             .map((p) => (
               <div className="price" key={p.id}>
                 <strong>{money(p.cents)}</strong>
@@ -114,6 +201,27 @@ function Prices({ catalog }: { catalog: Row }) {
                 </span>
               </div>
             ))}
+          <div className="other-durations">
+            {pricing
+              .filter(
+                (p) =>
+                  p.lesson_type === type &&
+                  p.duration !==
+                    (pricing.some(
+                      (item) =>
+                        item.lesson_type === type && item.duration === 60,
+                    )
+                      ? 60
+                      : pricing.find((item) => item.lesson_type === type)
+                          ?.duration),
+              )
+              .map((p) => (
+                <div key={p.id}>
+                  <span>{p.duration} min</span>
+                  <strong>{money(p.cents)}</strong>
+                </div>
+              ))}
+          </div>
           <ul>
             <li>
               <Check size={16} />
@@ -165,18 +273,18 @@ function Home({ catalog }: { catalog: Row }) {
             <i /> BELLINGHAM TENNIS COACHING
           </span>
           <h1>
-            Your game.
+            More confidence.
             <br />
-            <em>Your pace.</em>
+            <em>More game.</em>
           </h1>
           <p>
-            Personalized tennis coaching for young players in Bellingham,
-            Washington.
+            Tennis lessons that meet you where you are. Build your skills, find
+            your rhythm, and enjoy the game. Right here in Bellingham.
           </p>
           <div className="actions">
             <Button />
-            <Link className="text-link" to="/about">
-              Meet Your Coach <ArrowRight size={17} />
+            <Link className="text-link" to="/lessons">
+              Explore lessons <ArrowRight size={17} />
             </Link>
           </div>
           <div className="hero-foot">
@@ -185,7 +293,7 @@ function Home({ catalog }: { catalog: Row }) {
             <span>Enjoy the game.</span>
           </div>
         </div>
-        <Photo />
+        <TennisArtwork />
       </section>
       <div className="trust-strip">
         <div className="wrap">
@@ -197,6 +305,42 @@ function Home({ catalog }: { catalog: Row }) {
           ))}
         </div>
       </div>
+      <section className="wrap playbook">
+        <div className="section-heading">
+          <div>
+            <span className="eyebrow">A SIMPLE WAY TO GET STARTED</span>
+            <h2>Your first rally starts here.</h2>
+          </div>
+          <Link className="text-link" to="/book">
+            Let’s play <ArrowUpRight size={18} />
+          </Link>
+        </div>
+        <div className="steps-grid">
+          {[
+            [
+              "01",
+              "Find your fit",
+              "One-to-one attention or a small group with friends. Choose the way you want to learn.",
+            ],
+            [
+              "02",
+              "Make a plan",
+              "Tell me your goals and preferred time. I’ll personally confirm the details before we play.",
+            ],
+            [
+              "03",
+              "Get on court",
+              "Bring water and athletic shoes. I’ll bring the balls, a plan, and plenty of encouragement.",
+            ],
+          ].map(([n, title, text]) => (
+            <article key={n}>
+              <span className="step-number">{n}</span>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </article>
+          ))}
+        </div>
+      </section>
       <section className="wrap intro split">
         <div>
           <span className="eyebrow">
@@ -373,8 +517,9 @@ function Lessons({ catalog }: { catalog: Row }) {
       <section className="prose">
         <h2>Build a little momentum.</h2>
         <p>
-          Prepaid packages are planned for 60-minute lessons. No package
-          purchases or payments are accepted during prelaunch.
+          {catalog.mode === "live"
+            ? "Keep your progress going with a package of 60-minute lessons. Ask Hudson to arrange your package and confirm payment details."
+            : "Prepaid packages are planned for 60-minute lessons. No package purchases or payments are accepted during prelaunch."}
         </p>
       </section>
       <div className="package-grid">
@@ -401,7 +546,17 @@ function Lessons({ catalog }: { catalog: Row }) {
                   {money(total)} total
                   <small>
                     {money(Math.round(total / count))} / lesson · save{" "}
-                    {money(Math.max(0, count * (catalog.pricing?.find((p: Row) => p.lesson_type === type && p.duration === 60)?.cents ?? (type === "private" ? 4000 : 3000)) - total))}
+                    {money(
+                      Math.max(
+                        0,
+                        count *
+                          (catalog.pricing?.find(
+                            (p: Row) =>
+                              p.lesson_type === type && p.duration === 60,
+                          )?.cents ?? (type === "private" ? 4000 : 3000)) -
+                          total,
+                      ),
+                    )}
                   </small>
                 </span>
               </div>
@@ -627,7 +782,7 @@ export function Site() {
               <main className="wrap page">
                 <PageHead label="MEET YOUR COACH" title="Hi, I’m Hudson." />
                 <div className="split">
-                  <Photo portrait />
+                  <TennisArtwork portrait />
                   <div className="prose">
                     <h2>
                       A player first.
@@ -677,11 +832,40 @@ export function Site() {
                     ? "Choose your preferences. Hudson will personally review your request."
                     : "Leave your interest in lessons. We’ll follow up when coaching is ready to begin. No payments or appointments are confirmed yet."}
                 </PageHead>
-                {catalog.mode === "live" ? (
-                  <Booking catalog={catalog} />
-                ) : (
-                  <Interest />
-                )}
+                <div className="booking-layout">
+                  <div className="booking-form-card">
+                    {catalog.mode === "live" ? (
+                      <Booking catalog={catalog} />
+                    ) : (
+                      <Interest />
+                    )}
+                  </div>
+                  <aside className="booking-aside">
+                    <span className="eyebrow">GOOD TO KNOW</span>
+                    <h2>
+                      A little prep.
+                      <br />A great first lesson.
+                    </h2>
+                    <ul>
+                      <li>
+                        <Check size={18} /> Tennis balls included
+                      </li>
+                      <li>
+                        <Check size={18} /> Rackets available on request
+                      </li>
+                      <li>
+                        <Check size={18} /> No club membership needed
+                      </li>
+                    </ul>
+                    <p>
+                      Hudson personally reviews every request. Your time and
+                      court are confirmed before your lesson.
+                    </p>
+                    <Link className="text-link" to="/faq">
+                      Questions? Start here <ArrowUpRight size={16} />
+                    </Link>
+                  </aside>
+                </div>
               </main>
             }
           />

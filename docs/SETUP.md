@@ -20,17 +20,17 @@ Create a free Cloudflare Turnstile widget for the real hostname. Enable Turnstil
 
 Copy `.env.example` to `.env.local` for frontend development. Never commit it.
 
-| Variable | Where | Purpose |
-|---|---|---|
-| `VITE_SUPABASE_URL` | Build | Project API URL |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Build | Public publishable key, never the service role |
-| `VITE_TURNSTILE_SITE_KEY` | Build | Public widget site key |
-| `VITE_SITE_URL` | Build | Full HTTPS site URL, no trailing slash |
-| `SUPABASE_URL` | Pages server binding | Same project API URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Pages encrypted secret | Server-only database access |
-| `TURNSTILE_SECRET_KEY` | Pages encrypted secret | Server-side challenge verification |
-| `PUBLIC_SITE_URL` | Pages server binding | Full published site URL; used to verify Turnstile hostname |
-| `RATE_LIMIT_SALT` | Pages encrypted secret | Long random secret used to hash IP addresses |
+| Variable                        | Where                  | Purpose                                                    |
+| ------------------------------- | ---------------------- | ---------------------------------------------------------- |
+| `VITE_SUPABASE_URL`             | Build                  | Project API URL                                            |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Build                  | Public publishable key, never the service role             |
+| `VITE_TURNSTILE_SITE_KEY`       | Build                  | Public widget site key                                     |
+| `VITE_SITE_URL`                 | Build                  | Full HTTPS site URL, no trailing slash                     |
+| `SUPABASE_URL`                  | Pages server binding   | Same project API URL                                       |
+| `SUPABASE_SERVICE_ROLE_KEY`     | Pages encrypted secret | Server-only database access                                |
+| `TURNSTILE_SECRET_KEY`          | Pages encrypted secret | Server-side challenge verification                         |
+| `PUBLIC_SITE_URL`               | Pages server binding   | Full published site URL; used to verify Turnstile hostname |
+| `RATE_LIMIT_SALT`               | Pages encrypted secret | Long random secret used to hash IP addresses               |
 
 Never prefix a server secret with `VITE_`. Generate a random salt using a password manager. Do not paste secrets into GitHub issues, source files, screenshots, or chat.
 
@@ -68,8 +68,8 @@ Use provider test keys only in a local/test environment; configure the matching 
 
 ## 6. First business configuration
 
-In Settings, set real weekly availability, court hours, approved court permissions, and business contact details. Days are 0=Sunday through 6=Saturday; hours are Pacific. Date-specific overrides take precedence over weekly hours. No default teaching hours are assumed.
+In Settings, set real weekly availability, court hours, approved court permissions, and business contact details. Use the weekday checkboxes and time fields for court hours, and the weekday/date controls for availability. All hours are Pacific. Date-specific overrides take precedence over weekly hours. No default teaching hours are assumed.
 
 Register a test parent email and submit an interest. Before enabling live mode, complete every launch check. Then test requests and approvals using clearly labeled test data and a legitimately approved court configuration. Confirm two overlapping approvals cannot both succeed.
 
-Package purchases are accounting records, not payment collection. Record actual cash or eligible business Venmo receipts separately. Group purchases represent all participants in the booking, and the total is the per-participant package price multiplied by participant count. Contact customers directly for confirmations and weather changes; automated notifications are not configured.
+Package purchases are accounting records, not payment collection. Record actual cash or eligible business Venmo receipts separately. Group purchases represent all participants in the booking, and the total is the per-participant package price multiplied by participant count. Booking and status emails use the existing Brevo integration when its server settings are configured. Verify real delivery before relying on it; contact customers directly if delivery fails. Scheduled reminders are not implemented.
