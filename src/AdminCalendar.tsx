@@ -1,3 +1,4 @@
+import { lessonName, lessonNames, lessonTypes } from "./lesson-types";
 import { useState } from "react";
 import {
   ChevronLeft,
@@ -29,12 +30,16 @@ export function Calendar({
   lessons,
   courts,
   customer,
+  paymentStatus,
+  requests,
   act,
   busy,
 }: {
   lessons: Row[];
   courts: Row[];
   customer: (id: string) => Row | undefined;
+  paymentStatus: (lesson: Row) => string;
+  requests: Row[];
   act: (a: string, p: Row) => void;
   busy: boolean;
 }) {
@@ -98,7 +103,10 @@ export function Calendar({
             A LITTLE ORGANIZATION. MORE COURT TIME.
           </span>
           <h2>Your schedule</h2>
-          <p>Booked lessons only. Canceled lessons are saved in history.</p>
+          <p>
+            All times are Pacific. Completed and canceled lessons are in
+            history.
+          </p>
         </div>
         <div className="segmented">
           <button
@@ -133,11 +141,64 @@ export function Calendar({
           Lesson type
           <select value={type} onChange={(e) => setType(e.target.value)}>
             <option value="">All lesson types</option>
-            <option value="private">Private coaching</option>
-            <option value="group">Small group</option>
+            {lessonTypes.map((type) => (
+              <option key={type} value={type}>
+                {lessonNames[type]}
+              </option>
+            ))}
           </select>
         </label>
       </div>
+      {!history && (
+        <details className="admin-card">
+          <summary>Coaching session templates</summary>
+          <h3>Structured coaching · 60 minutes</h3>
+          <ol>
+            <li>10 min: Warm up with easy movement and short-court rallies.</li>
+            <li>
+              10 min: Ask what the player wants to work on and observe a few
+              reps to set a baseline.
+            </li>
+            <li>
+              25 min: Choose two drills for the goal. For serving, start with
+              toss rhythm, then aim at a target. For rallying, build from
+              cooperative feeds to directional rallies.
+            </li>
+            <li>
+              10 min: Apply the skill in point play. In groups, rotate roles and
+              keep players moving.
+            </li>
+            <li>
+              5 min: Share one improvement and one practice goal. In Customers,
+              record the date, goal, baseline, result, and next step in private
+              notes.
+            </li>
+          </ol>
+          <p>
+            For a 90-minute session, follow the first 60 minutes with 30 minutes
+            of coached games or match play.
+          </p>
+          <h4>Beginner rally template</h4>
+          <p>
+            Start with a bounce-and-catch warm-up, assess contact with gentle
+            feeds, then build to a three-ball rally. Record the longest rally
+            and one cue to repeat.
+          </p>
+          <h4>Match preparation template</h4>
+          <p>
+            Warm up crosscourt, assess first-serve consistency, then practice
+            serve plus one shot and play pressure points. Record serves made out
+            of ten and one pattern that worked.
+          </p>
+          <h3>Play with a Coach · 60 or 90 minutes</h3>
+          <p>
+            Start with easy rallies and agree on what sounds fun. Switch between
+            rallying, serve practice, points, or a singles match at the player’s
+            pace. Offer a short tip between points when it fits and finish by
+            asking what they enjoyed or want to try next time.
+          </p>
+        </details>
+      )}
       {!history && (
         <div className="calendar-board">
           <div className="calendar-toolbar">
@@ -230,11 +291,7 @@ export function Calendar({
                       <strong>
                         {customer(l.customer_id)?.name || "Player"}
                       </strong>
-                      <small>
-                        {l.lesson_type === "private"
-                          ? "Private lesson"
-                          : "Small group"}
-                      </small>
+                      <small>{lessonName(l.lesson_type)}</small>
                     </a>
                   ))}
               </div>
@@ -261,95 +318,105 @@ export function Calendar({
           </p>
         </div>
       )}
-      {shown.map((l) => (
-        <details className="lesson-card" key={l.id} id={`lesson-${l.id}`}>
-          <summary>
-            <span className="lesson-avatar">
-              {(customer(l.customer_id)?.name || "P").slice(0, 1).toUpperCase()}
-            </span>
-            <span className="lesson-summary">
-              <strong>{customer(l.customer_id)?.name || "Player"}</strong>
-              <span>
-                <Clock3 size={14} />
-                {localDate(l.starts_at)}
+      {shown.map((l) => {
+        const details = requests.find((r) => r.id === l.request_id)?.details;
+        return (
+          <details className="lesson-card" key={l.id} id={`lesson-${l.id}`}>
+            <summary>
+              <span className="lesson-avatar">
+                {(customer(l.customer_id)?.name || "P")
+                  .slice(0, 1)
+                  .toUpperCase()}
               </span>
-            </span>
-            <span className={`status-pill ${l.status}`}>
-              {statusLabel[l.status] || l.status}
-            </span>
-          </summary>
-          <div className="lesson-detail">
-            <p>
-              <MapPin size={15} />{" "}
-              {courts.find((c) => c.id === l.court_id)?.name ||
-                "Court to confirm"}{" "}
-              · {l.lesson_type === "private" ? "Private lesson" : "Small group"}
-            </p>
-            {l.status !== "completed" && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const f = new FormData(e.currentTarget);
-                  act("reschedule", {
-                    id: l.id,
-                    local_time: f.get("time"),
-                    court_id: f.get("court"),
-                  });
-                }}
-              >
-                <h4>
-                  {history
-                    ? "Book this lesson again"
-                    : "Need to change the plan?"}
-                </h4>
-                <div className="form-grid">
-                  <label className="field">
-                    New time (Pacific)
-                    <input type="datetime-local" required name="time" />
-                  </label>
-                  <label className="field">
-                    Court
-                    <select name="court" defaultValue={l.court_id}>
-                      {courts
-                        .filter((c) => c.approved && c.enabled && !c.closed)
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                </div>
-                <div className="admin-actions">
-                  <button className="small-button" disabled={busy}>
-                    {history ? "Book again" : "Reschedule"}
-                  </button>
-                  {l.status === "approved" && (
-                    <>
-                      <button
-                        type="button"
-                        className="small-button"
-                        disabled={busy}
-                        onClick={() => act("complete", { id: l.id })}
-                      >
-                        Mark completed
-                      </button>
-                      <button
-                        type="button"
-                        className="small-button danger-button"
-                        disabled={busy}
-                        onClick={() => act("cancel", { id: l.id })}
-                      >
-                        Cancel lesson
-                      </button>
-                    </>
-                  )}
-                </div>
-              </form>
-            )}
-          </div>
-        </details>
-      ))}
+              <span className="lesson-summary">
+                <strong>{customer(l.customer_id)?.name || "Player"}</strong>
+                <span>
+                  <Clock3 size={14} />
+                  {localDate(l.starts_at)} · {lessonName(l.lesson_type)}
+                </span>
+              </span>
+              <span className={`status-pill ${l.status}`}>
+                {statusLabel[l.status] || l.status}
+              </span>
+            </summary>
+            <div className="lesson-detail">
+              <p>
+                <MapPin size={15} />{" "}
+                {courts.find((c) => c.id === l.court_id)?.name ||
+                  "Court to confirm"}{" "}
+                · {(Date.parse(l.ends_at) - Date.parse(l.starts_at)) / 60000}{" "}
+                min · {paymentStatus(l)}
+              </p>
+              {details?.goals && <p>Player goals: {details.goals}</p>}
+              {details?.play_preference && (
+                <p>Hitting preference: {details.play_preference}</p>
+              )}
+              {l.status !== "completed" && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const f = new FormData(e.currentTarget);
+                    act("reschedule", {
+                      id: l.id,
+                      local_time: f.get("time"),
+                      court_id: f.get("court"),
+                    });
+                  }}
+                >
+                  <h4>
+                    {history
+                      ? "Book this lesson again"
+                      : "Need to change the plan?"}
+                  </h4>
+                  <div className="form-grid">
+                    <label className="field">
+                      New time (Pacific)
+                      <input type="datetime-local" required name="time" />
+                    </label>
+                    <label className="field">
+                      Court
+                      <select name="court" defaultValue={l.court_id}>
+                        {courts
+                          .filter((c) => c.approved && c.enabled && !c.closed)
+                          .map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="admin-actions">
+                    <button className="small-button" disabled={busy}>
+                      {history ? "Book again" : "Reschedule"}
+                    </button>
+                    {l.status === "approved" && (
+                      <>
+                        <button
+                          type="button"
+                          className="small-button"
+                          disabled={busy}
+                          onClick={() => act("complete", { id: l.id })}
+                        >
+                          Mark completed
+                        </button>
+                        <button
+                          type="button"
+                          className="small-button danger-button"
+                          disabled={busy}
+                          onClick={() => act("cancel", { id: l.id })}
+                        >
+                          Cancel lesson
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </form>
+              )}
+            </div>
+          </details>
+        );
+      })}
     </section>
   );
 }

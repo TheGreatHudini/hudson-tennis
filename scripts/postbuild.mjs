@@ -15,7 +15,7 @@ const paths = {
   ],
   "/lessons": [
     "Lessons & pricing",
-    "Private tennis lessons from $40 per hour and small group coaching from $30 per player in Bellingham.",
+    "Compare private coaching, group coaching, and one-on-one hitting sessions in Bellingham.",
   ],
   "/history": [
     "Competitive history",
@@ -56,7 +56,7 @@ const envSite = await readFile(".env.production", "utf8")
   .catch(() => "");
 const site = (process.env.VITE_SITE_URL || envSite)?.replace(/\/$/, "");
 const template = await readFile("dist/index.html", "utf8");
-const structured=JSON.stringify({'@context':'https://schema.org','@type':'ProfessionalService',name:'Hudson Tennis Coaching',description:'Private and small-group tennis lessons for kids, teens, and beginners in Bellingham, Washington.',priceRange:'$20–$80',serviceType:['Private Tennis Lessons','Small Group Tennis Coaching','Youth & Teen Tennis Instruction'],areaServed:{'@type':'City',name:'Bellingham, Washington'},...(site?{url:site,image:`${site}/social.png`}:{})});
+const structured=JSON.stringify({'@context':'https://schema.org','@type':'ProfessionalService',name:'Hudson Tennis Coaching',description:'Private and small-group tennis lessons for kids, teens, and beginners in Bellingham, Washington.',serviceType:['Private Tennis Lessons','Small Group Tennis Coaching','Play with a Coach'],areaServed:{'@type':'City',name:'Bellingham, Washington'},...(site?{url:site,image:`${site}/social.png`}:{})});
 const cspHash=createHash('sha256').update(structured).digest('base64');
 const headers=(await readFile('dist/_headers','utf8')).replace("script-src 'self'",`script-src 'self' 'sha256-${cspHash}'`);
 await writeFile('dist/_headers',headers);

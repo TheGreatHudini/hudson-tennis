@@ -379,6 +379,16 @@ em {
   background: white;
   padding: 36px;
   position: relative;
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width: 1060px) {
+  .price-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .price-panel {
+    padding: 26px;
+  }
 }
 .price-panel .eyebrow {
   font-size: 9px;
@@ -422,6 +432,7 @@ em {
   color: var(--lime);
 }
 .price-panel .button {
+  margin-top: auto;
   width: 100%;
   justify-content: space-between;
 }

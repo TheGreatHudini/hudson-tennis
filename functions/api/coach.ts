@@ -1,3 +1,4 @@
+import { coachedGameplay, lessonName } from "../../src/lesson-types";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requestSchema } from "../../src/validation";
@@ -494,7 +495,7 @@ function hasSpamLinks(text: string, maxLinks = 1) {
           env,
           v.email,
           "Tennis lesson request received",
-          `Hi ${v.name},\n\nThanks for requesting a ${v.duration}-minute ${v.lesson_type} lesson with Hudson Tennis Coaching!\n\nPreferred time: ${when} (Pacific Time)\nPlayers: ${v.participants}\n\nYour request is pending Hudson's personal approval—your preferred time is not reserved yet, and no payment is due. Hudson will follow up shortly to confirm your court and time.`,
+          `Hi ${v.name},\n\nThanks for requesting a ${v.duration}-minute ${lessonName(v.lesson_type)} session with Hudson Tennis Coaching!\n\nPreferred time: ${when} (Pacific Time)\nPlayers: ${v.participants}\n\nYour request is pending Hudson's personal approval—your preferred time is not reserved yet, and no payment is due. Hudson will follow up shortly to confirm your court and time.${v.package_id ? "\n\nHudson will share Cash or Venmo instructions. Full payment must be confirmed before booking the first package lesson." : ""}`,
           { label: "View Lessons & FAQ", url: `${siteUrl}/faq/` },
         );
       }
@@ -610,7 +611,7 @@ function hasSpamLinks(text: string, maxLinks = 1) {
             env,
             customer.email,
             "Your tennis lesson is confirmed!",
-            "Hudson has scheduled your tennis lesson. Please contact Hudson Tennis Coaching with any questions.",
+            `Hudson has scheduled your ${v.request.duration}-minute ${lessonName(v.request.lesson_type)} session. Please contact Hudson Tennis Coaching with any questions.`,
           );
         }
       } catch {
@@ -738,10 +739,19 @@ function hasSpamLinks(text: string, maxLinks = 1) {
               if (court?.map_url) mapUrl = String(court.map_url);
             }
             const greeting = customer.name ? `Hi ${customer.name},\n\n` : "";
+            const duration = record.ends_at
+              ? (Date.parse(record.ends_at) - Date.parse(record.starts_at)) /
+                60_000
+              : record.duration;
+            const sessionLine = `Session: ${lessonName(record.lesson_type)} · ${duration} minutes`;
+            const formatLine =
+              duration === 90 && record.lesson_type !== "play"
+                ? `\n${coachedGameplay}`
+                : "";
             const messages: Record<string, string> = {
-              approve: `${greeting}Great news—your tennis lesson with Hudson is confirmed!\n\nLesson time: ${when}${courtLine}\n\nWhat to bring: athletic court shoes, water, and your racket (or borrowed racket if requested). Tennis balls are always provided.`,
+              approve: `${greeting}Great news—your tennis lesson with Hudson is confirmed!\n\nLesson time: ${when}${courtLine}\n${sessionLine}${formatLine}\n\nWhat to bring: athletic court shoes, water, and your racket (or borrowed racket if requested). Tennis balls are always provided.`,
               reschedule: `${greeting}Your tennis lesson has been rescheduled.\n\nLesson time: ${when}${courtLine}\n\nPlease reply to this email if you need any adjustments.`,
-              decline: `${greeting}Hudson wasn't able to fit your requested time into the current court schedule.\n\nYou're welcome to submit another preferred day or time anytime—no payment was charged.`,
+              decline: `${greeting}Hudson wasn't able to fit your requested time into the current court schedule.\n\nYou're welcome to submit another preferred day or time. If you already paid for a package, reply to discuss your next session.`,
               weather: `${greeting}Your upcoming lesson${when ? ` (${when})` : ""} has been canceled due to weather.\n\nNo package lesson was deducted, and you can reschedule at no extra charge.`,
               cancel: `${greeting}Your tennis lesson${when ? ` (${when})` : ""} has been canceled.\n\nReply to this email anytime if you'd like to schedule a future session.`,
             };

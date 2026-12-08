@@ -1,3 +1,4 @@
+import { coachedGameplay, lessonNames, lessonTypes } from "./lesson-types";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
   BrowserRouter,
@@ -178,86 +179,69 @@ function FAQ({ short = false }: { short?: boolean }) {
     </div>
   );
 }
+const lessonDescriptions = {
+  private:
+    "One-on-one instruction with drills and feedback tailored to the skills your player wants to build.",
+  group:
+    "Bring 2–4 players for structured drills, activities, and competitive games with siblings or friends.",
+  play: "Rally, practice serves, play points, or play a full match with Hudson. Get more court time and build match confidence with feedback as you play.",
+};
 function Prices({ catalog }: { catalog: Row }) {
-  const pricing: Row[] = catalog.pricing || [
-    { id: "p", lesson_type: "private", duration: 60, cents: 4000 },
-    { id: "g", lesson_type: "group", duration: 60, cents: 3000 },
-  ];
+  const pricing: Row[] | undefined = catalog.pricing;
   return (
     <div className="price-grid">
-      {["private", "group"].map((type, i) => (
-        <article className={`price-panel ${i ? "dark" : ""}`} key={type}>
-          <span className="eyebrow">
-            0{i + 1} / {i ? "BETTER TOGETHER" : "ALL ABOUT YOUR GAME"}
-          </span>
-          <h3>{i ? "Small group" : "Private coaching"}</h3>
-          <p>
-            {i
-              ? "Bring a sibling. Bring a friend. Build your game together."
-              : "One player. Your goals. A lesson that meets you where you are."}
-          </p>
-          {pricing
-            .filter(
-              (p) =>
-                p.lesson_type === type &&
-                p.duration ===
-                  (pricing.some(
-                    (item) => item.lesson_type === type && item.duration === 60,
-                  )
-                    ? 60
-                    : pricing.find((item) => item.lesson_type === type)
-                        ?.duration),
-            )
-            .map((p) => (
-              <div className="price" key={p.id}>
-                <strong>{money(p.cents)}</strong>
+      {lessonTypes.map((type, i) => {
+        const [first, ...more] = (pricing ?? [])
+          .filter((p) => p.lesson_type === type)
+          .sort((a, b) => a.duration - b.duration);
+        const unit = type === "group" ? " / player" : "";
+        return (
+          <article
+            className={`price-panel ${type === "group" ? "dark" : ""}`}
+            key={type}
+          >
+            <span className="eyebrow">
+              {["ALL ABOUT YOUR GAME", "BETTER TOGETHER", "MORE COURT TIME"][i]}
+            </span>
+            <h3>{lessonNames[type]}</h3>
+            <p>{lessonDescriptions[type]}</p>
+            {first ? (
+              <div className="price">
+                <strong>{money(first.cents)}</strong>
                 <span>
-                  / {p.duration} min{i ? " / player" : ""}
+                  / {first.duration} min{unit}
                 </span>
               </div>
-            ))}
-          <div className="other-durations">
-            {pricing
-              .filter(
-                (p) =>
-                  p.lesson_type === type &&
-                  p.duration !==
-                    (pricing.some(
-                      (item) =>
-                        item.lesson_type === type && item.duration === 60,
-                    )
-                      ? 60
-                      : pricing.find((item) => item.lesson_type === type)
-                          ?.duration),
-              )
-              .map((p) => (
+            ) : (
+              <p>
+                {pricing ? "Currently unavailable" : "See rates when booking."}
+              </p>
+            )}
+            <div className="other-durations">
+              {more.map((p) => (
                 <div key={p.id}>
-                  <span>{p.duration} min</span>
+                  <span>
+                    {p.duration} min{unit}
+                  </span>
                   <strong>{money(p.cents)}</strong>
                 </div>
               ))}
-          </div>
-          <ul>
-            <li>
-              <Check size={16} />
-              {i
-                ? "2–4 players per group"
-                : "Personalized, one-to-one instruction"}
-            </li>
-            <li>
-              <Check size={16} />
-              Tennis balls always included
-            </li>
-            <li>
-              <Check size={16} />
-              {i
-                ? "Rackets on request, subject to availability"
-                : "Complimentary racket available"}
-            </li>
-          </ul>
-          <Button>{i ? "Learn together" : "Find your game"}</Button>
-        </article>
-      ))}
+            </div>
+            <ul>
+              <li>
+                <Check size={16} /> Tennis balls included
+              </li>
+              <li>
+                <Check size={16} />{" "}
+                {type === "group"
+                  ? "Rackets on request, subject to availability"
+                  : "Complimentary racket available"}
+              </li>
+            </ul>
+            <Button to={`/book?type=${type}`}>Request a session</Button>
+          </article>
+        );
+      })}
     </div>
   );
 }
@@ -534,67 +518,50 @@ function Lessons({ catalog }: { catalog: Row }) {
       </PageHead>
       <Prices catalog={catalog} />
       <section className="prose">
-        <h2>Build a little momentum.</h2>
+        <h2>Choose 60 or 90 minutes</h2>
         <p>
-          {catalog.mode === "live"
-            ? "Keep your progress going with a package of 60-minute lessons. Ask Hudson to arrange your package and confirm payment details."
-            : "Prepaid packages are planned for 60-minute lessons. No package purchases or payments are accepted during prelaunch."}
+          {coachedGameplay} Play with a Coach stays flexible for the full
+          session.
         </p>
       </section>
-      <div className="package-grid">
-        {Object.entries(
-          catalog.packages
-            ? {
-                private: catalog.packages
-                  .filter((p: Row) => p.lesson_type === "private")
-                  .map((p: Row) => [p.lessons, p.cents]),
-                group: catalog.packages
-                  .filter((p: Row) => p.lesson_type === "group")
-                  .map((p: Row) => [p.lessons, p.cents]),
-              }
-            : b.packages,
-        ).map(([type, packages]) => (
-          <div key={type}>
-            <h3>
-              {type === "private" ? "Private" : "Group · per participant"}
-            </h3>
-            {(packages as number[][]).map(([count, total]) => (
-              <div className="package-row" key={count}>
-                <strong>{count} lessons</strong>
-                <span>
-                  {money(total)} total
-                  <small>
-                    {money(Math.round(total / count))} / lesson · save{" "}
-                    {money(
-                      Math.max(
-                        0,
-                        count *
-                          (catalog.pricing?.find(
-                            (p: Row) =>
-                              p.lesson_type === type && p.duration === 60,
-                          )?.cents ?? (type === "private" ? 4000 : 3000)) -
-                          total,
-                      ),
-                    )}
-                  </small>
-                </span>
-              </div>
-            ))}
+      {catalog.packages?.length > 0 && (
+        <>
+          <section className="prose">
+            <h2>Save with a coaching package</h2>
+            <p>
+              Packages cover five or ten 60-minute lessons. Pay in full by Cash
+              or Venmo, and Hudson will confirm payment before booking the first
+              session. Group package prices are per player.
+            </p>
+          </section>
+          <div className="package-grid">
+            {(["private", "group"] as const).map((type) => {
+              const offers = (catalog.packages as Row[])
+                .filter((p) => p.lesson_type === type)
+                .sort((a, b) => a.lessons - b.lessons);
+              if (!offers.length) return null;
+              return (
+                <div key={type}>
+                  <h3>{lessonNames[type]}</h3>
+                  {offers.map((p) => (
+                    <div className="package-row" key={p.id}>
+                      <strong>{p.lessons} lessons</strong>
+                      <span>
+                        {money(p.cents)}{" "}
+                        {type === "group" ? "per player" : "total"}
+                        <small>
+                          {money(Math.round(p.cents / p.lessons))} per lesson
+                          {type === "group" ? " per player" : ""}
+                        </small>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
           </div>
-        ))}
-      </div>
-      <section className="prose">
-        <h2>Make the lesson yours.</h2>
-        <p>
-          Beginner foundations · High school preparation · Technique development
-          · Match preparation · Serving practice · General skill improvement.
-        </p>
-        <p>
-          Select 30, 45, 60, 90, or 120-minute sessions when you request a
-          lesson, or include weekly and custom schedule preferences in your
-          notes.
-        </p>
-      </section>
+        </>
+      )}
       <CTA />
     </main>
   );
@@ -630,7 +597,7 @@ const legal: Record<string, { title: string; sections: [string, string][] }> = {
       ],
       [
         "Prices and payments",
-        "Prices are in US dollars. Group rates are per participant. Cash and Venmo payments are accepted; no credit card details are collected online, and payment instructions are shared only after lesson confirmation.",
+        "Prices are in US dollars. Group rates are per participant. Cash and Venmo payments are accepted. No payment is due when requesting a session. Discounted packages require full payment confirmed by Hudson before the first session can be booked. No credit card details are collected online.",
       ],
       [
         "Participation",

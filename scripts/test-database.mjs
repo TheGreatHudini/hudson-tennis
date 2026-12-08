@@ -6,7 +6,16 @@ await db.exec(
   `create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);grant usage on schema auth to service_role;grant select on auth.users to service_role;`,
 );
 const files = await readdir("supabase/migrations");
-for (const f of files.filter((f) => f.endsWith(".sql")).sort())
+const [initial, ...updates] = files.filter((f) => f.endsWith(".sql")).sort();
+await db.exec(await readFile("supabase/migrations/" + initial, "utf8"));
+const legacy = "20000000-0000-4000-8000-000000000003";
+await db.query("insert into auth.users values ($1, 'legacy@example.test', now())", [legacy]);
+await db.query("insert into public.customers (id, email, name) values ($1, 'legacy@example.test', 'Legacy fixture')", [legacy]);
+await db.query(`insert into public.booking_requests (customer_id, lesson_type, duration, participants, preferred_at, details)
+  values ($1, 'private', 45, 1, now() + interval '5 days', '{}')`, [legacy]);
+await db.query(`insert into public.package_purchases (customer_id, package_id, lesson_type, participants, total_lessons, remaining, cents)
+  select $1, id, lesson_type, 1, 3, 2, cents from public.packages where lesson_type='private' and lessons=3`, [legacy]);
+for (const f of updates)
   await db.exec(await readFile("supabase/migrations/" + f, "utf8"));
 console.log("PASS: migration applies to PostgreSQL");
 const admin = "10000000-0000-4000-8000-000000000001",
@@ -71,6 +80,31 @@ await db.exec(
 );
 const court = (await db.query("select id from public.courts limit 1")).rows[0]
   .id;
+await test("new catalog has six rates and exactly four bookable packages", async () => {
+  const prices = await db.query("select lesson_type, duration, cents from public.pricing where enabled and approved order by lesson_type, duration");
+  assert.deepEqual(prices.rows.map((p) => [p.lesson_type, p.duration, p.cents]), [
+    ["group", 60, 2500], ["group", 90, 3750], ["play", 60, 3000],
+    ["play", 90, 4500], ["private", 60, 3000], ["private", 90, 4500],
+  ]);
+  const packages = await db.query("select lesson_type, lessons, cents from public.packages where enabled order by lesson_type, lessons");
+  assert.deepEqual(packages.rows.map((p) => [p.lesson_type, p.lessons, p.cents]), [
+    ["group", 5, 11500], ["group", 10, 20000], ["private", 5, 13500], ["private", 10, 25000],
+  ]);
+});
+await test("legacy quote and purchased balances survive the migration", async () => {
+  const { rows: [old] } = await db.query("select id, quoted_cents from public.booking_requests where customer_id=$1", [legacy]);
+  assert.equal(old.quoted_cents, 3500);
+  const { rows: [purchase] } = await db.query("select cents, remaining from public.package_purchases where customer_id=$1", [legacy]);
+  assert.deepEqual(purchase, { cents: 11500, remaining: 2 });
+  const approved = await rpc("approve", { id: old.id, court_id: court, local_time: tomorrow + "T08:00" });
+  const { rows: [lesson] } = await db.query("select cents, extract(epoch from ends_at-starts_at)::int / 60 as duration from public.lessons where id=$1", [approved.rows[0].result.id]);
+  assert.deepEqual(lesson, { cents: 3500, duration: 45 });
+  await rpc("cancel", { id: approved.rows[0].result.id });
+});
+await test("retired durations cannot be requested and Play is one-on-one", async () => {
+  await assert.rejects(() => submit(customer, { ...req, duration: 45 }));
+  await assert.rejects(() => submit(customer, { ...req, lesson_type: "play", participants: 2 }));
+});
 let first, second, lesson;
 await test("verified booking request creates pending record", async () => {
   first = await submit();
@@ -87,7 +121,7 @@ await test("duplicate request prevented", () => assert.rejects(() => submit()));
 await test("pending requests do not reserve time", async () => {
   second = await submit(other);
   assert.equal(
-    (await db.query("select count(*)::int n from public.lessons")).rows[0].n,
+    (await db.query("select count(*)::int n from public.lessons where status='approved'")).rows[0].n,
     0,
   );
 });
@@ -148,7 +182,7 @@ await test("payment ledger tracks partial and full payment", async () => {
   });
   await rpc("payment", {
     lesson_id: lesson,
-    cents: 3000,
+    cents: 2000,
     method: "cash",
     idempotency_key: crypto.randomUUID(),
   });
@@ -159,7 +193,7 @@ await test("payment ledger tracks partial and full payment", async () => {
         [lesson],
       )
     ).rows[0].total,
-    4000,
+    3000,
   );
 });
 await test("overpayment and excessive refund rejected", async () => {
@@ -174,7 +208,7 @@ await test("overpayment and excessive refund rejected", async () => {
   await assert.rejects(() =>
     rpc("payment", {
       lesson_id: lesson,
-      cents: -4001,
+      cents: -3001,
       method: "cash",
       idempotency_key: crypto.randomUUID(),
     }),
@@ -244,7 +278,7 @@ await test("weather cancellation frees time without charging package", async () 
 });
 const pkg = (
   await db.query(
-    "select id from public.packages where lesson_type='private' and lessons=3",
+    "select id from public.packages where lesson_type='private' and lessons=5 and enabled",
   )
 ).rows[0].id;
 let purchase;
@@ -261,8 +295,8 @@ await test("package purchase uses server price and balance", async () => {
       purchase,
     ])
   ).rows[0];
-  assert.equal(r.remaining, 3);
-  assert.equal(r.cents, 11500);
+  assert.equal(r.remaining, 5);
+  assert.equal(r.cents, 13500);
 });
 const third = await submit(customer, {
   ...req,
@@ -273,12 +307,16 @@ await test("unpaid packages cannot reserve lessons", () =>
   assert.rejects(() =>
     rpc("approve", { id: third, court_id: court, purchase_id: purchase }),
   ));
+await test("partial package payment cannot reserve lessons", async () => {
+  await rpc("payment", { purchase_id: purchase, cents: 100, method: "cash", idempotency_key: crypto.randomUUID() });
+  await assert.rejects(() => rpc("approve", { id: third, court_id: court, purchase_id: purchase }));
+});
 let packageLesson;
 await test("paid package attaches to lesson", async () => {
   await rpc("payment", {
     purchase_id: purchase,
-    cents: 11500,
-    method: "cash",
+    cents: 13400,
+    method: "venmo",
     idempotency_key: crypto.randomUUID(),
   });
   packageLesson = (
@@ -294,7 +332,7 @@ await test("weather preserves package balance", async () => {
         [purchase],
       )
     ).rows[0].remaining,
-    3,
+    5,
   );
 });
 await test("package corrections are audited and bounded", async () => {
@@ -334,7 +372,7 @@ await test("completed lessons deduct exactly once", async () => {
         [purchase],
       )
     ).rows[0].remaining,
-    1,
+    3,
   );
 });
 await test("blocked customers cannot submit", async () => {

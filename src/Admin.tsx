@@ -1,3 +1,4 @@
+import { lessonName, lessonNames, lessonTypes } from "./lesson-types";
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { Auth } from "./Booking";
@@ -455,8 +456,13 @@ function Editor({
                   value={v}
                   onChange={(e) => setValue({ ...value, [k]: e.target.value })}
                 >
-                  <option value="private">Private coaching</option>
-                  <option value="group">Small group</option>
+                  {lessonTypes
+                    .filter((type) => table !== "packages" || type !== "play")
+                    .map((type) => (
+                      <option key={type} value={type}>
+                        {lessonNames[type]}
+                      </option>
+                    ))}
                 </select>
               </label>
             );
@@ -671,6 +677,13 @@ export function Admin() {
   const customer = (id: string) => customers.find((c) => c.id === id);
   const balance = (row: Row, kind = "lesson_id") =>
     payments.filter((p) => p[kind] === row.id).reduce((s, p) => s + p.cents, 0);
+  const paymentStatus = (lesson: Row) => {
+    const pack = purchases.find((p) => p.id === lesson.package_purchase_id);
+    const received = pack ? balance(pack, "purchase_id") : balance(lesson);
+    const due = pack?.cents ?? lesson.cents;
+    if (received >= due) return pack ? "Prepaid package" : "Paid";
+    return received > 0 ? "Partially paid" : "Unpaid";
+  };
   const now = new Date(data.loaded_at);
   const dateKey = (d: Date) =>
     d.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
@@ -862,7 +875,7 @@ export function Admin() {
               .map((l) => (
                 <p key={l.id}>
                   {localDate(l.starts_at)} · {customer(l.customer_id)?.name} ·{" "}
-                  {l.lesson_type}
+                  {lessonName(l.lesson_type)}
                 </p>
               ))}
           </>
@@ -887,8 +900,9 @@ export function Admin() {
                     {r.suspicious ? "· flagged" : ""}
                   </h3>
                   <p>
-                    {customer(r.customer_id)?.email} · {r.lesson_type} ·{" "}
-                    {r.duration} min · {r.participants} player(s)
+                    {customer(r.customer_id)?.email} ·{" "}
+                    {lessonName(r.lesson_type)} · {r.duration} min ·{" "}
+                    {r.participants} player(s)
                     <br />
                     {localDate(r.preferred_at)} · Rackets: {r.adult_rackets}{" "}
                     adult / {r.junior_rackets} junior
@@ -938,12 +952,24 @@ export function Admin() {
                             .filter(
                               (p) =>
                                 p.customer_id === r.customer_id &&
-                                p.remaining > 0,
+                                p.remaining > 0 &&
+                                r.duration === 60 &&
+                                p.lesson_type === r.lesson_type &&
+                                p.participants === r.participants &&
+                                (!r.package_id ||
+                                  p.package_id === r.package_id) &&
+                                balance(p, "purchase_id") >= p.cents &&
+                                p.remaining >
+                                  lessons.filter(
+                                    (l) =>
+                                      l.package_purchase_id === p.id &&
+                                      l.status === "approved",
+                                  ).length,
                             )
                             .map((p) => (
                               <option value={p.id} key={p.id}>
-                                {p.remaining} remaining · {p.lesson_type} ·{" "}
-                                {p.id.slice(0, 8)}
+                                {p.remaining} remaining ·{" "}
+                                {lessonName(p.lesson_type)} · {p.id.slice(0, 8)}
                               </option>
                             ))}
                         </select>
@@ -994,6 +1020,8 @@ export function Admin() {
               lessons={lessons}
               courts={data.courts}
               customer={customer}
+              paymentStatus={paymentStatus}
+              requests={requests}
               act={act}
               busy={busy}
             />
@@ -1113,6 +1141,10 @@ export function Admin() {
         {tab === "Packages" && (
           <>
             <h3>Create a package purchase</h3>
+            <p>
+              Record full Cash or Venmo payment in Revenue before approving a
+              package lesson.
+            </p>
             <form
               className="admin-card"
               onSubmit={(e) => {
@@ -1141,10 +1173,18 @@ export function Admin() {
                   Package
                   <select required name="package_id">
                     {data.packages
-                      .filter((p: Row) => p.enabled)
+                      .filter(
+                        (p: Row) =>
+                          p.enabled ||
+                          requests.some(
+                            (r) =>
+                              r.status === "pending" && r.package_id === p.id,
+                          ),
+                      )
                       .map((p: Row) => (
                         <option key={p.id} value={p.id}>
-                          {p.lesson_type} · {p.lessons} lessons ·{" "}
+                          {!p.enabled && "Pending legacy offer · "}
+                          {lessonName(p.lesson_type)} · {p.lessons} lessons ·{" "}
                           {money(p.cents)} / participant
                         </option>
                       ))}
@@ -1169,7 +1209,7 @@ export function Admin() {
             {purchases.map((p) => (
               <article className="admin-card" key={p.id}>
                 <h3>
-                  {customer(p.customer_id)?.name} · {p.lesson_type}
+                  {customer(p.customer_id)?.name} · {lessonName(p.lesson_type)}
                 </h3>
                 <p>
                   {p.remaining} of {p.total_lessons} lessons remaining ·{" "}
@@ -1271,7 +1311,7 @@ export function Admin() {
             <CSV rows={payments} name="payments" />
             <CSV rows={lessons} name="lessons" />
             <h3>Collected by lesson type</h3>
-            {["private", "group"].map((t) => (
+            {lessonTypes.map((t) => (
               <p key={t}>
                 {t}:{" "}
                 {money(
@@ -1576,8 +1616,8 @@ function ManualBooking({
     <details className="admin-card">
       <summary>Add a lesson</summary>
       <p>
-        Choose a customer who has already signed in, then pick their lesson and
-        court. New customers can get started through your booking page.
+        Choose an existing customer, then pick their lesson and court. New
+        customers can get started through your booking page.
       </p>
       <form
         onSubmit={async (e) => {
@@ -1596,6 +1636,7 @@ function ManualBooking({
               purchase_id: null,
               request: {
                 name: c.name,
+                email: c.email,
                 phone: c.phone,
                 lesson_type: f.get("type"),
                 duration: Number(f.get("duration")),
@@ -1652,13 +1693,19 @@ function ManualBooking({
           <label className="field">
             Lesson type
             <select name="type">
-              <option value="private">Private</option>
-              <option value="group">Group</option>
+              {lessonTypes.map((type) => (
+                <option key={type} value={type}>
+                  {lessonNames[type]}
+                </option>
+              ))}
             </select>
           </label>
           <label className="field">
             Duration (minutes)
-            <input name="duration" type="number" defaultValue={60} required />
+            <select name="duration" defaultValue="60">
+              <option value="60">60 minutes</option>
+              <option value="90">90 minutes</option>
+            </select>
           </label>
           <label className="field">
             Participants

@@ -71,7 +71,7 @@ test("direct live booking submits with contact details", async ({ page }) => {
         body: JSON.stringify({
           mode: "live",
           pricing: [
-            { id: "p1", lesson_type: "private", duration: 60, cents: 4000 },
+            { id: "p1", lesson_type: "private", duration: 60, cents: 3000 },
           ],
           packages: [],
           courts: [],
@@ -107,13 +107,14 @@ test("FAQ keyboard interaction", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByText(/Children, teenagers, beginners/)).toBeVisible();
 });
-test("public pricing and records contain no unapproved prices or records", async ({
+test("public pricing avoids stale fallback rates and records stay verified", async ({
   page,
 }) => {
   await page.goto("/lessons");
-  await expect(page.getByText("$40", { exact: true })).toBeVisible();
-  await expect(page.getByText("$30", { exact: true })).toBeVisible();
-  await expect(page.getByText("$25", { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Play with a Coach" }),
+  ).toBeVisible();
+  await expect(page.getByText("$40", { exact: true })).toHaveCount(0);
   await page.goto("/history");
   await expect(page.getByRole("cell", { name: "Freshman" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Senior" })).toHaveCount(0);
@@ -145,16 +146,18 @@ test("live duration pricing and photo-free pages", async ({ page }) => {
       json: {
         mode: "live",
         pricing: [
-          { id: "p30", lesson_type: "private", duration: 30, cents: 2500 },
-          { id: "p60", lesson_type: "private", duration: 60, cents: 4000 },
-          { id: "g60", lesson_type: "group", duration: 60, cents: 3000 },
+          { id: "p90", lesson_type: "private", duration: 90, cents: 4500 },
+          { id: "p60", lesson_type: "private", duration: 60, cents: 3000 },
+          { id: "g60", lesson_type: "group", duration: 60, cents: 2500 },
+          { id: "g90", lesson_type: "group", duration: 90, cents: 3750 },
+          { id: "play", lesson_type: "play", duration: 60, cents: 3000 },
         ],
       },
     }),
   );
   await page.goto("/lessons");
   await expect(
-    page.locator(".other-durations").getByText("$25", { exact: true }),
+    page.locator(".other-durations").getByText("$37.50", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText(

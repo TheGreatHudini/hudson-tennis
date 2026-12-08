@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { requestSchema } from "../src/validation";
-import { money, business } from "../src/content";
+import { money } from "../src/content";
 import { onRequestPost } from "../functions/api/coach";
 const user = {
   id: "20000000-0000-4000-8000-000000000001",
@@ -24,9 +24,10 @@ const call = (
   action: string,
   payload: Record<string, unknown> = {},
   headers: Record<string, string> = {},
+  overrides = {},
 ) =>
   onRequestPost({
-    env,
+    env: { ...env, ...overrides },
     request: new Request("https://tennis.example/api/coach", {
       method: "POST",
       headers: {
@@ -100,12 +101,28 @@ describe("booking validation", () => {
     expect(money(4000)).toBe("$40");
     expect(money(3833)).toBe("$38.33");
   });
-  it("package savings match brief", () => {
-    for (const [type, offers] of Object.entries(business.packages))
-      for (const [count, cents] of offers)
-        expect(
-          count * (type === "private" ? 4000 : 3000) - cents,
-        ).toBeGreaterThan(0);
+  it("validates Play with a Coach preferences and package restrictions", () => {
+    const play = {
+      ...request,
+      lesson_type: "play",
+      duration: 90,
+      play_preference: "Singles matches",
+    };
+    expect(requestSchema.safeParse(play).success).toBe(true);
+    expect(requestSchema.safeParse({ ...play, participants: 2 }).success).toBe(
+      false,
+    );
+    expect(requestSchema.safeParse({ ...play, duration: 45 }).success).toBe(
+      false,
+    );
+    expect(
+      requestSchema.safeParse({ ...play, play_preference: "Other" }).success,
+    ).toBe(false);
+    expect(
+      requestSchema.safeParse({ ...play, duration: 60, package_id: user.id })
+        .success,
+    ).toBe(false);
+    expect(money(3750)).toBe("$37.50");
   });
 });
 describe("API boundaries", () => {
@@ -224,4 +241,71 @@ describe("request rejection guidance", () => {
       expect((await response.json()).error).toContain(expected);
     },
   );
+});
+
+it("sends usable branded request and approval confirmations through Brevo", async () => {
+  const fetchEmail = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(null, { status: 201 }));
+  vi.stubGlobal("fetch", fetchEmail);
+  const mail = {
+    BREVO_API_KEY: "test",
+    BREVO_SENDER_EMAIL: "coach@example.test",
+  };
+  const message = () => JSON.parse(String(fetchEmail.mock.calls[0][1]?.body));
+  try {
+    const pending = await call(
+      "request",
+      { ...request, package_id: user.id },
+      { Authorization: "" },
+      mail,
+    );
+    expect(pending.status).toBe(200);
+    expect(message()).toMatchObject({
+      subject: "Tennis lesson request received",
+      to: [{ email: request.email }],
+    });
+    expect(message().textContent).toContain("Full payment must be confirmed");
+    expect(message().htmlContent).toContain("Private Coaching");
+
+    fetchEmail.mockClear();
+    from.mockImplementation((table) => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data:
+              table === "administrators"
+                ? { user_id: user.id }
+                : { name: "Test court" },
+          }),
+          single: async () => ({
+            data:
+              table === "lessons"
+                ? {
+                    customer_id: user.id,
+                    court_id: user.id,
+                    lesson_type: "group",
+                    starts_at: "2027-01-04T18:00:00Z",
+                    ends_at: "2027-01-04T19:30:00Z",
+                  }
+                : { email: request.email, name: "<Parent>" },
+          }),
+        }),
+      }),
+    }));
+    rpc.mockResolvedValue({ data: { id: user.id }, error: null });
+    const approval = await call(
+      "approve",
+      { id: user.id, court_id: user.id },
+      {},
+      mail,
+    );
+    expect(approval.status).toBe(200);
+    expect(message().subject).toBe("Your tennis lesson is confirmed!");
+    expect(message().textContent).toContain("30 minutes of coached gameplay");
+    expect(message().htmlContent).toContain("&lt;Parent&gt;");
+    expect(message().htmlContent).toContain("Test court");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

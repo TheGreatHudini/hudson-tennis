@@ -1,3 +1,10 @@
+import { useSearchParams } from "react-router-dom";
+import {
+  coachedGameplay,
+  lessonNames,
+  lessonTypes,
+  playPreferences,
+} from "./lesson-types";
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { api, requestSchema, supabase } from "./lib";
@@ -194,19 +201,25 @@ export function Interest() {
   );
 }
 export function Booking({ catalog }: { catalog: Row }) {
-  const [type, setType] = useState("private");
+  const [params] = useSearchParams();
+  const [type, setType] = useState(
+    () => lessonTypes.find((item) => item === params.get("type")) ?? "private",
+  );
   const [duration, setDuration] = useState(60);
-  const [participants, setParticipants] = useState(1);
+  const [participants, setParticipants] = useState(type === "group" ? 2 : 1);
   const [packageId, setPackageId] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const prices: Row[] = catalog.pricing || [];
   const packages: Row[] = catalog.packages || [];
-  const selected = prices.find(
-    (p) => p.lesson_type === type && p.duration === duration,
+  const options = prices.filter((p) => p.lesson_type === type);
+  const selected = options.find((p) => p.duration === duration) ?? options[0];
+  const selectedDuration = selected?.duration ?? 60;
+  const offers = packages.filter(
+    (p) => p.lesson_type === type && selectedDuration === 60,
   );
-  const pack = packages.find((p) => p.id === packageId);
+  const pack = offers.find((p) => p.id === packageId);
   if (done)
     return (
       <div className="notice success" role="status">
@@ -227,11 +240,12 @@ export function Booking({ catalog }: { catalog: Row }) {
             email: f.get("email"),
             phone: f.get("phone"),
             lesson_type: type,
-            duration,
+            duration: selectedDuration,
             participants,
             preferred_local: f.get("preferred_local"),
             court_id: f.get("court_id") || null,
-            package_id: packageId || null,
+            package_id: pack?.id ?? null,
+            play_preference: f.get("play_preference") || undefined,
             level: f.get("level"),
             goals: f.get("goals"),
             adult_rackets: Number(f.get("adult_rackets")),
@@ -265,32 +279,41 @@ export function Booking({ catalog }: { catalog: Row }) {
             <select
               value={type}
               onChange={(e) => {
-                setType(e.target.value);
-                setParticipants(e.target.value === "private" ? 1 : 2);
+                const next = lessonTypes.find(
+                  (item) => item === e.target.value,
+                );
+                if (!next) return;
+                setType(next);
+                setParticipants(next === "group" ? 2 : 1);
                 setPackageId("");
               }}
             >
-              <option value="private">Private lesson</option>
-              <option value="group">Small group / siblings / friends</option>
+              {lessonTypes.map((item) => (
+                <option
+                  key={item}
+                  value={item}
+                  disabled={!prices.some((p) => p.lesson_type === item)}
+                >
+                  {lessonNames[item]}
+                </option>
+              ))}
             </select>
           </label>
           <label className="field">
             Duration
             <select
-              value={duration}
+              value={selectedDuration}
               onChange={(e) => {
                 setDuration(Number(e.target.value));
                 setPackageId("");
               }}
             >
-              {prices
-                .filter((p) => p.lesson_type === type)
-                .map((p) => (
-                  <option key={p.id} value={p.duration}>
-                    {p.duration} minutes · {money(p.cents)}
-                    {type === "group" ? " / player" : ""}
-                  </option>
-                ))}
+              {options.map((p) => (
+                <option key={p.id} value={p.duration}>
+                  {p.duration} minutes · {money(p.cents)}
+                  {type === "group" ? " / player" : ""}
+                </option>
+              ))}
             </select>
           </label>
           <label className="field">
@@ -299,36 +322,46 @@ export function Booking({ catalog }: { catalog: Row }) {
               value={participants}
               onChange={(e) => setParticipants(Number(e.target.value))}
             >
-              {(type === "private" ? [1] : [2, 3, 4]).map((n) => (
+              {(type === "group" ? [2, 3, 4] : [1]).map((n) => (
                 <option key={n}>{n}</option>
               ))}
             </select>
           </label>
-          <label className="field">
-            Single lesson or package
-            <select
-              value={packageId}
-              onChange={(e) => setPackageId(e.target.value)}
-            >
-              <option value="">Individual lesson</option>
-              {packages
-                .filter((p) => p.lesson_type === type && duration === 60)
-                .map((p) => (
+          {offers.length > 0 && (
+            <label className="field">
+              Single lesson or package
+              <select
+                value={packageId}
+                onChange={(e) => setPackageId(e.target.value)}
+              >
+                <option value="">Individual lesson</option>
+                {offers.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.lessons} lessons · {money(p.cents)}
                     {type === "group" ? " / player" : ""}
                   </option>
                 ))}
-            </select>
-          </label>
+              </select>
+            </label>
+          )}
         </div>
+        {selectedDuration === 90 && type !== "play" && (
+          <p className="small">{coachedGameplay}</p>
+        )}
         <div className="estimate-bar" aria-live="polite">
           <span>
-            Estimated total:{" "}
-            <strong>
-              {money((pack?.cents || selected?.cents || 0) * participants)}
-            </strong>
+            {selected
+              ? "Estimated total:"
+              : "Price unavailable for this option."}{" "}
+            {selected && (
+              <strong>
+                {money((pack?.cents ?? selected.cents) * participants)}
+              </strong>
+            )}
             {pack && ` for ${pack.lessons} lessons`}
+            {type === "group" &&
+              selected &&
+              ` (${money(pack?.cents ?? selected.cents)} per player × ${participants})`}
           </span>
           <small>No payment due now — confirmed before play.</small>
         </div>
@@ -358,7 +391,7 @@ export function Booking({ catalog }: { catalog: Row }) {
             />
           </label>
           <label className="field">
-            Preferred court
+            Preferred location
             <select name="court_id">
               <option value="">Hudson can recommend a court</option>
               {(catalog.courts || []).map((c: Row) => (
@@ -430,6 +463,17 @@ export function Booking({ catalog }: { catalog: Row }) {
             <input name="referral" maxLength={200} />
           </label>
         </div>
+        {type === "play" && (
+          <label className="field">
+            What would you like to play? (optional)
+            <select name="play_preference" defaultValue="">
+              <option value="">Decide on court</option>
+              {playPreferences.map((preference) => (
+                <option key={preference}>{preference}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="field">
           What would you like to work on?
           <textarea
@@ -467,7 +511,7 @@ export function Booking({ catalog }: { catalog: Row }) {
           No payment is due when submitting. Hudson personally reviews your
           request and confirms your court and time by email.
         </p>
-        <button className="button" disabled={busy}>
+        <button className="button" disabled={busy || !selected}>
           {busy ? "Submitting…" : "Submit lesson request"}
         </button>
         {message && (

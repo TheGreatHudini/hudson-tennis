@@ -50,25 +50,6 @@ export const business = {
       placementVerified: false,
     },
   ],
-  proposedPricing: [
-    [30, 2500, 2000],
-    [45, 3500, 2500],
-    [60, 4000, 3000],
-    [90, 6000, 4500],
-    [120, 8000, 6000],
-  ],
-  packages: {
-    private: [
-      [3, 11500],
-      [5, 18500],
-      [10, 36000],
-    ],
-    group: [
-      [3, 8500],
-      [5, 14000],
-      [10, 27000],
-    ],
-  },
   faqs: [
     [
       "Who are lessons for?",
@@ -76,7 +57,7 @@ export const business = {
     ],
     [
       "Do we need our own rackets?",
-      "Complimentary rackets are available for private lessons. Group rackets are available on request, subject to inventory. Tennis balls are always provided. Bring athletic shoes and water.",
+      "Complimentary rackets are available for one-on-one sessions. Group rackets are available on request, subject to inventory. Tennis balls are always provided. Bring athletic shoes and water.",
     ],
     [
       "Can siblings or friends learn together?",
@@ -92,7 +73,7 @@ export const business = {
     ],
     [
       "How do I pay?",
-      "Cash and Venmo are accepted. No online card payments are collected—payment details are shared only after Hudson confirms your lesson.",
+      "Pay by Cash or Venmo. There’s no payment when you request a lesson. If you choose a discounted package, Hudson will share payment instructions and confirm full payment before booking the first session.",
     ],
     [
       "Is my requested time reserved?",

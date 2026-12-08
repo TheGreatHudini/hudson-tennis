@@ -1,16 +1,18 @@
 import { z } from "zod";
+import { lessonTypes, playPreferences } from "./lesson-types";
 export const requestSchema = z
   .object({
     name: z.string().trim().min(2).max(100),
     email: z.string().trim().email("Enter a valid email address.").max(254),
     phone: z.string().trim().max(30),
-    lesson_type: z.enum(["private", "group"]),
-    duration: z.number().int().min(30).max(120),
+    lesson_type: z.enum(lessonTypes),
+    duration: z.union([z.literal(60), z.literal(90)]),
     participants: z.number().int().min(1).max(4),
     preferred_local: z.string().length(16),
     court_id: z.string().uuid().nullable(),
     package_id: z.string().uuid().nullable(),
     level: z.enum(["New to tennis", "Beginner", "Intermediate", "High school"]),
+    play_preference: z.enum(playPreferences).optional(),
     goals: z.string().trim().max(1000),
     adult_rackets: z.number().int().min(0).max(4),
     junior_rackets: z.number().int().min(0).max(4),
@@ -21,13 +23,23 @@ export const requestSchema = z
   })
   .superRefine((v, c) => {
     if (
-      (v.lesson_type === "private" && v.participants !== 1) ||
+      (v.lesson_type !== "group" && v.participants !== 1) ||
       (v.lesson_type === "group" && v.participants < 2)
     )
       c.addIssue({
         code: "custom",
         message:
-          "Private lessons are for one player; groups are for 2–4 players.",
+          "One-on-one sessions are for one player. Groups are for 2–4 players.",
+      });
+    if (v.package_id && (v.duration !== 60 || v.lesson_type === "play"))
+      c.addIssue({
+        code: "custom",
+        message: "Packages are for 60-minute private or group coaching.",
+      });
+    if (v.play_preference && v.lesson_type !== "play")
+      c.addIssue({
+        code: "custom",
+        message: "Hitting preferences apply to Play with a Coach.",
       });
     if (v.adult_rackets + v.junior_rackets > v.participants)
       c.addIssue({

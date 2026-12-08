@@ -3,8 +3,11 @@ const customer = "20000000-0000-4000-8000-000000000001",
   court = "30000000-0000-4000-8000-000000000001",
   request = "40000000-0000-4000-8000-000000000001";
 const pricing = [
-  { id: "p", lesson_type: "private", duration: 60, cents: 4000 },
-  { id: "g", lesson_type: "group", duration: 60, cents: 3000 },
+  { id: "p", lesson_type: "private", duration: 60, cents: 3000 },
+  { id: "g", lesson_type: "group", duration: 60, cents: 2500 },
+  { id: "g90", lesson_type: "group", duration: 90, cents: 3750 },
+  { id: "play", lesson_type: "play", duration: 60, cents: 3000 },
+  { id: "play90", lesson_type: "play", duration: 90, cents: 4500 },
 ];
 let testDashboard: Record<string, any>;
 const calls: { action: string; payload: Record<string, unknown> }[] = [];
@@ -168,10 +171,15 @@ test.beforeEach(async ({ page }) => {
     return route.fulfill({ json: { ok: true, status: "pending" } });
   });
 });
-test("authenticated parent submits live request with pending confirmation", async ({
+test("parent requests Play with a Coach and sees pending confirmation", async ({
   page,
 }) => {
-  await page.goto("/book");
+  await page.goto("/book?type=play");
+  await page.getByLabel("Duration").selectOption("90");
+  await page
+    .getByLabel("What would you like to play?")
+    .selectOption("Singles matches");
+  await expect(page.getByText("$45", { exact: true })).toBeVisible();
   await page.getByLabel("Adult / guardian name").fill("Test Parent");
   await page.getByLabel("Adult / guardian email").fill("parent@example.com");
   await page
@@ -187,8 +195,37 @@ test("authenticated parent submits live request with pending confirmation", asyn
   const sent = calls.find((c) => c.action === "request");
   expect(sent?.payload.name).toBe("Test Parent");
   expect(sent?.payload.participants).toBe(1);
+  expect(sent?.payload.lesson_type).toBe("play");
+  expect(sent?.payload.duration).toBe(90);
+  expect(sent?.payload.play_preference).toBe("Singles matches");
   expect(sent?.payload).not.toHaveProperty("cents");
 });
+test("group pricing separates player cost from package total", async ({
+  page,
+}) => {
+  await page.route("**/api/coach", (route) =>
+    route.fulfill({
+      json: {
+        mode: "live",
+        pricing,
+        courts: [],
+        packages: [
+          { id: "group-five", lesson_type: "group", lessons: 5, cents: 11500 },
+        ],
+      },
+    }),
+  );
+  await page.goto("/book?type=group");
+  await page.getByLabel("Participants").selectOption("3");
+  await page.getByLabel("Single lesson or package").selectOption("group-five");
+  await expect(page.locator(".estimate-bar")).toContainText("$345");
+  await expect(page.locator(".estimate-bar")).toContainText("$115 per player");
+  await page.getByLabel("Duration").selectOption("90");
+  await expect(page.getByLabel("Single lesson or package")).toHaveCount(0);
+  await expect(page.locator(".estimate-bar")).toContainText("$112.50");
+  await expect(page.getByText(/30 minutes of coached gameplay/)).toBeVisible();
+});
+
 test("all dashboard tabs render and requests approve", async ({
   page,
 }, info) => {
@@ -379,6 +416,14 @@ test("calendar shows booked lessons by default and preserves canceled lessons in
   await expect(page.locator(".lesson-chip")).toHaveCount(0);
   await page.getByRole("button", { name: "Previous period" }).click();
   await page.locator("#lesson-lesson-0 summary").click();
+  await expect(page.locator("#lesson-lesson-0")).toContainText(
+    "Private Coaching",
+  );
+  await expect(page.locator("#lesson-lesson-0")).toContainText(
+    "Test approved court",
+  );
+  await expect(page.locator("#lesson-lesson-0")).toContainText("60 min");
+  await expect(page.locator("#lesson-lesson-0")).toContainText("Unpaid");
   await page
     .getByRole("button", { name: "Cancel lesson", exact: true })
     .click();
