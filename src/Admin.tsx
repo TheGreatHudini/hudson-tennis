@@ -4,6 +4,25 @@ import { Auth } from "./Booking";
 import { api, localDate, supabase } from "./lib";
 import type { Row } from "./lib";
 import { money } from "./content";
+import { Calendar } from "./AdminCalendar";
+import {
+  LayoutDashboard,
+  Inbox,
+  CalendarDays,
+  Users,
+  Ticket,
+  Wallet,
+  CloudRain,
+  Star,
+  Settings,
+  Share2,
+  ArrowUpRight,
+  EyeOff,
+  RotateCcw,
+  Search,
+  LogOut,
+} from "lucide-react";
+import "./admin.css";
 
 const tabs = [
   "Overview",
@@ -17,6 +36,76 @@ const tabs = [
   "Settings",
   "Referrals",
 ];
+const tabIcons = [
+  LayoutDashboard,
+  Inbox,
+  CalendarDays,
+  Users,
+  Ticket,
+  Wallet,
+  CloudRain,
+  Star,
+  Settings,
+  Share2,
+];
+const tabCopy: Record<string, [string, string]> = {
+  Overview: [
+    "Your coaching, at a glance.",
+    "A clear view of the day, so you can focus on the game.",
+  ],
+  Requests: [
+    "Let’s get them on court.",
+    "Review new requests and confirm the plan.",
+  ],
+  Calendar: [
+    "Your week on court.",
+    "Plan lessons, make changes, and keep things moving.",
+  ],
+  Customers: [
+    "Your tennis people.",
+    "Keep player details and notes in one place.",
+  ],
+  Packages: [
+    "Keep the momentum going.",
+    "Manage lesson packs and the sessions each player has left.",
+  ],
+  Revenue: [
+    "Payments, made simple.",
+    "Track money received and see what’s still due.",
+  ],
+  Weather: ["Rain happens.", "Change the plan without losing track of anyone."],
+  Reviews: [
+    "Good words from the court.",
+    "Review player feedback before it goes on your website.",
+  ],
+  Settings: [
+    "Make it work for you.",
+    "Your hours, courts, prices, and website details.",
+  ],
+  Referrals: [
+    "More people. More tennis.",
+    "Share your site and catch up with interested players.",
+  ],
+};
+const fieldNames: Record<string, string> = {
+  buffer_minutes: "Break between lessons (minutes)",
+  max_daily_minutes: "Daily teaching limit (minutes)",
+  min_notice_hours: "Minimum booking notice (hours)",
+  max_advance_days: "How far ahead people can book (days)",
+  max_pending: "Requests a customer can have waiting",
+  quantity: "Rackets available",
+  approved: "Approved for use",
+  enabled: "Available",
+  map_url: "Map link",
+  season_start: "Season opens",
+  season_end: "Season closes",
+  override_date: "Specific date instead",
+  start_time: "Start time",
+  end_time: "End time",
+  duration: "Lesson length (minutes)",
+  lessons: "Lessons in the pack",
+};
+const fieldName = (key: string) => fieldNames[key] || key.replaceAll("_", " ");
 const templates: Record<string, Row> = {
   courts: {
     name: "New court",
@@ -342,7 +431,7 @@ function Editor({
           )
             return (
               <label className="field" key={k}>
-                {k.replaceAll("_", " ")}
+                {fieldName(k)}
                 <input
                   type={k.endsWith("time") ? "time" : "date"}
                   value={v ?? ""}
@@ -381,13 +470,13 @@ function Editor({
                     setValue({ ...value, [k]: e.target.checked })
                   }
                 />
-                {k.replaceAll("_", " ")}
+                {fieldName(k)}
               </label>
             );
           if (v !== null && typeof v === "object")
             return (
               <label className="field" key={k}>
-                {k.replaceAll("_", " ")}
+                {fieldName(k)}
                 <textarea
                   className="json-editor"
                   defaultValue={JSON.stringify(v, null, 2)}
@@ -404,7 +493,7 @@ function Editor({
             );
           return (
             <label className="field" key={k}>
-              {k.replaceAll("_", " ")}
+              {fieldName(k)}
               <input
                 type={typeof v === "number" ? "number" : "text"}
                 value={v ?? ""}
@@ -473,7 +562,7 @@ function CSV({ rows, name }: { rows: Row[]; name: string }) {
         URL.revokeObjectURL(url);
       }}
     >
-      Export {name} CSV
+      Download spreadsheet
     </button>
   );
 }
@@ -485,6 +574,44 @@ export function Admin() {
   const [busy, setBusy] = useState(false);
   const [section, setSection] = useState("business_settings");
   const [newEntry, setNewEntry] = useState(false);
+  const [showHidden, setShowHidden] = useState(false);
+  const [customerSearch, setCustomerSearch] = useState("");
+  useEffect(() => {
+    const listener = supabase?.auth.onAuthStateChange((_event, next) => {
+      setSession(next);
+      if (!next) setData(null);
+    });
+    return () => listener?.data.subscription.unsubscribe();
+  }, []);
+  const hiddenIds: string[] = Array.isArray(
+    session?.user.user_metadata?.hidden_customer_ids,
+  )
+    ? session.user.user_metadata.hidden_customer_ids.filter(
+        (id: unknown) => typeof id === "string",
+      )
+    : [];
+  const hideCustomer = async (id: string, hide: boolean) => {
+    if (!supabase || !session) return;
+    setBusy(true);
+    try {
+      // Private display preference only. Never used for authorization or booking access.
+      const ids = hide
+        ? [...new Set([...hiddenIds, id])]
+        : hiddenIds.filter((x) => x !== id);
+      const { data: updated, error } = await supabase.auth.updateUser({
+        data: { hidden_customer_ids: ids },
+      });
+      if (error) throw error;
+      if (updated.user)
+        setSession((current) =>
+          current ? { ...current, user: updated.user } : null,
+        );
+    } catch (error) {
+      setMessage((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const refresh = useCallback(async () => {
     try {
       setData({
@@ -567,597 +694,735 @@ export function Admin() {
       0,
     );
   return (
-    <main className="wrap page">
-      <div className="section-heading">
-        <div>
-          <span className="eyebrow">HUDSON / PRIVATE BUSINESS DESK</span>
-          <h1 style={{ fontSize: 44 }}>Your court. Your business.</h1>
-        </div>
+    <main className="admin-shell">
+      <aside className="admin-sidebar">
         <button
-          className="small-button"
+          className="mobile-signout"
+          aria-label="Sign out"
           onClick={() => supabase?.auth.signOut()}
         >
-          Sign out
+          <LogOut size={18} />
         </button>
-      </div>
-      <div className="notice">
-        Mode: <strong>{data.business_settings[0]?.mode}</strong> · Pacific time
-        · {busy ? "Saving…" : "Changes require verified administrator access."}
-      </div>
-      {message && (
-        <p role="status" className="notice">
-          {message}
-        </p>
-      )}
-      <nav className="admin-nav" aria-label="Dashboard">
-        {tabs.map((t) => (
-          <button
-            className={tab === t ? "selected" : ""}
-            key={t}
-            onClick={() => setTab(t)}
-          >
-            {t}
-          </button>
-        ))}
-      </nav>
-      {tab === "Overview" && (
-        <>
-          <div className="metrics">
-            {[
-              [
-                String(requests.filter((r) => r.status === "pending").length),
-                "Pending requests",
-              ],
-              [
-                String(
-                  lessons.filter(
-                    (l) =>
-                      l.status === "approved" &&
-                      dateKey(new Date(l.starts_at)) === today,
-                  ).length,
-                ),
-                "Today’s lessons",
-              ],
-              [money(collected), "Collected this month"],
-              [money(unpaid), "Outstanding balances"],
-              [
-                money(
-                  payments
-                    .filter((p) => new Date(p.created_at) >= weekStart)
-                    .reduce((s, p) => s + p.cents, 0),
-                ),
-                "Collected · last 7 days",
-              ],
-              [
-                money(
-                  lessons
-                    .filter(
+        <a className="desk-brand" href="/">
+          <span>H</span>
+          <div>
+            HUDSON<small>COACH DESK</small>
+          </div>
+        </a>
+        <span className="sidebar-label">YOUR CLUBHOUSE</span>
+        <nav className="admin-nav" aria-label="Dashboard">
+          {tabs.map((t, i) => {
+            const Icon = tabIcons[i];
+            return (
+              <button
+                key={t}
+                className={tab === t ? "selected" : ""}
+                aria-current={tab === t ? "page" : undefined}
+                onClick={() => setTab(t)}
+              >
+                <Icon size={18} />
+                <span>{t}</span>
+                {t === "Requests" &&
+                  requests.some((r) => r.status === "pending") && (
+                    <b aria-hidden="true">
+                      {requests.filter((r) => r.status === "pending").length}
+                    </b>
+                  )}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="sidebar-bottom">
+          <p>
+            A little planning.
+            <br />
+            <strong>A lot more playing.</strong>
+          </p>
+          <a href="/" target="_blank" rel="noreferrer">
+            View your website <ArrowUpRight size={16} />
+          </a>
+          <button onClick={() => supabase?.auth.signOut()}>Sign out</button>
+        </div>
+      </aside>
+      <div className="admin-workspace">
+        <header className="desk-heading">
+          <div>
+            <span className="eyebrow">HUDSON TENNIS / {tab.toUpperCase()}</span>
+            <h1>{tabCopy[tab][0]}</h1>
+            <p>{tabCopy[tab][1]}</p>
+          </div>
+          <span className="booking-status">
+            <i />
+            {data.business_settings[0]?.mode === "live"
+              ? "Bookings are open"
+              : "Interest list only"}
+          </span>
+        </header>
+        {busy && (
+          <p role="status" className="saving-note">
+            Saving your changes…
+          </p>
+        )}
+        {message && (
+          <p role="status" className="notice">
+            {message}
+          </p>
+        )}
+        {tab === "Overview" && (
+          <>
+            <div className="metrics">
+              {[
+                [
+                  String(requests.filter((r) => r.status === "pending").length),
+                  "Pending requests",
+                ],
+                [
+                  String(
+                    lessons.filter(
                       (l) =>
                         l.status === "approved" &&
-                        new Date(l.starts_at) > now &&
-                        !l.package_purchase_id,
-                    )
-                    .reduce((s, l) => s + l.cents, 0),
-                ),
-                "Scheduled lesson value · excludes prepaid packages",
-              ],
-              [
-                String(
-                  new Set(
+                        dateKey(new Date(l.starts_at)) === today,
+                    ).length,
+                  ),
+                  "Today’s lessons",
+                ],
+                [money(collected), "Collected this month"],
+                [money(unpaid), "Outstanding balances"],
+                [
+                  money(
+                    payments
+                      .filter((p) => new Date(p.created_at) >= weekStart)
+                      .reduce((s, p) => s + p.cents, 0),
+                  ),
+                  "Collected · last 7 days",
+                ],
+                [
+                  money(
                     lessons
-                      .filter((l) => l.status === "approved")
-                      .map((l) => l.customer_id),
-                  ).size,
-                ),
-                "Customers with upcoming lessons",
-              ],
-              [String(customers.length), "Total customers"],
-            ].map(([v, l]) => (
-              <div className="metric" key={l}>
-                <strong>{v}</strong>
-                <span>{l}</span>
-              </div>
-            ))}
-          </div>
-          <h3>Monthly goal: $2,000–$3,000</h3>
-          <progress
-            value={collected}
-            max={300000}
-            aria-label="Monthly collected revenue toward $3,000"
-          />
-          <p>
-            {money(collected)} collected. Projected revenue is not cash
-            received.
-          </p>
-          <h3>Upcoming lessons</h3>
-          {lessons
-            .filter(
+                      .filter(
+                        (l) =>
+                          l.status === "approved" &&
+                          new Date(l.starts_at) > now &&
+                          !l.package_purchase_id,
+                      )
+                      .reduce((s, l) => s + l.cents, 0),
+                  ),
+                  "Scheduled lesson value · excludes prepaid packages",
+                ],
+                [
+                  String(
+                    new Set(
+                      lessons
+                        .filter((l) => l.status === "approved")
+                        .map((l) => l.customer_id),
+                    ).size,
+                  ),
+                  "Customers with upcoming lessons",
+                ],
+                [String(customers.length), "Total customers"],
+              ].map(([v, l]) => (
+                <div className="metric" key={l}>
+                  <strong>{v}</strong>
+                  <span>{l}</span>
+                </div>
+              ))}
+            </div>
+            <h3>Monthly goal: $2,000–$3,000</h3>
+            <progress
+              value={collected}
+              max={300000}
+              aria-label="Monthly collected revenue toward $3,000"
+            />
+            <p>
+              {money(collected)} collected. Projected revenue is not cash
+              received.
+            </p>
+            <h3>Next on court</h3>
+            {!lessons.some(
               (l) => l.status === "approved" && new Date(l.starts_at) > now,
-            )
-            .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
-            .slice(0, 10)
-            .map((l) => (
-              <p key={l.id}>
-                {localDate(l.starts_at)} · {customer(l.customer_id)?.name} ·{" "}
-                {l.lesson_type}
-              </p>
-            ))}
-        </>
-      )}
-      {tab === "Requests" && (
-        <>
-          {requests.length === 0 && <p>No requests yet.</p>}
-          {requests
-            .filter((r) => r.status === "pending")
-            .map((r) => (
-              <article className="admin-card" key={r.id}>
+            ) && (
+              <div className="empty-state">
+                <CalendarDays size={32} />
+                <h3>A fresh page in the playbook.</h3>
+                <p>
+                  Approved lessons will appear here. Start with your pending
+                  requests.
+                </p>
+                <button className="button" onClick={() => setTab("Requests")}>
+                  Review requests
+                </button>
+              </div>
+            )}
+            {lessons
+              .filter(
+                (l) => l.status === "approved" && new Date(l.starts_at) > now,
+              )
+              .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+              .slice(0, 10)
+              .map((l) => (
+                <p key={l.id}>
+                  {localDate(l.starts_at)} · {customer(l.customer_id)?.name} ·{" "}
+                  {l.lesson_type}
+                </p>
+              ))}
+          </>
+        )}
+        {tab === "Requests" && (
+          <>
+            {!requests.some((r) => r.status === "pending") && (
+              <div className="empty-state">
+                <Inbox size={32} />
+                <h3>You’re all caught up.</h3>
+                <p>
+                  New lesson requests will appear here, ready for your review.
+                </p>
+              </div>
+            )}
+            {requests
+              .filter((r) => r.status === "pending")
+              .map((r) => (
+                <article className="admin-card" key={r.id}>
+                  <h3>
+                    {customer(r.customer_id)?.name}{" "}
+                    {r.suspicious ? "· flagged" : ""}
+                  </h3>
+                  <p>
+                    {customer(r.customer_id)?.email} · {r.lesson_type} ·{" "}
+                    {r.duration} min · {r.participants} player(s)
+                    <br />
+                    {localDate(r.preferred_at)} · Rackets: {r.adult_rackets}{" "}
+                    adult / {r.junior_rackets} junior
+                  </p>
+                  <p>
+                    {r.details.level} · {r.details.goals}
+                    <br />
+                    {r.details.recurrence}: {r.details.recurrence_notes}
+                  </p>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const f = new FormData(e.currentTarget);
+                      act("approve", {
+                        id: r.id,
+                        court_id: f.get("court_id"),
+                        local_time: f.get("local_time") || undefined,
+                        purchase_id: f.get("purchase_id") || undefined,
+                      });
+                    }}
+                  >
+                    <div className="form-grid">
+                      <label className="field">
+                        Approved court
+                        <select required name="court_id">
+                          <option value="">Choose court</option>
+                          {data.courts
+                            .filter(
+                              (c: Row) => c.approved && c.enabled && !c.closed,
+                            )
+                            .map((c: Row) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      <label className="field">
+                        Change requested time (Pacific, optional)
+                        <input type="datetime-local" name="local_time" />
+                      </label>
+                      <label className="field">
+                        Use prepaid package
+                        <select name="purchase_id">
+                          <option value="">No package</option>
+                          {purchases
+                            .filter(
+                              (p) =>
+                                p.customer_id === r.customer_id &&
+                                p.remaining > 0,
+                            )
+                            .map((p) => (
+                              <option value={p.id} key={p.id}>
+                                {p.remaining} remaining · {p.lesson_type} ·{" "}
+                                {p.id.slice(0, 8)}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                    </div>
+                    <div className="admin-actions">
+                      <button className="button" disabled={busy}>
+                        Approve appointment
+                      </button>
+                      <button
+                        className="small-button"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => act("decline", { id: r.id })}
+                      >
+                        Decline
+                      </button>
+                      <button
+                        className="small-button"
+                        type="button"
+                        onClick={() =>
+                          act("flag", { id: r.id, value: !r.suspicious })
+                        }
+                      >
+                        {r.suspicious ? "Clear flag" : "Flag suspicious"}
+                      </button>
+                    </div>
+                  </form>
+                </article>
+              ))}
+            <h3>Request history</h3>
+            <CSV rows={requests} name="requests" />
+            <p>
+              {requests.filter((r) => r.status === "approved").length} approved
+              · {requests.filter((r) => r.status === "declined").length}{" "}
+              declined
+            </p>
+          </>
+        )}
+        {tab === "Calendar" && (
+          <>
+            <ManualBooking
+              customers={customers}
+              courts={data.courts}
+              save={save}
+            />
+            <Calendar
+              lessons={lessons}
+              courts={data.courts}
+              customer={customer}
+              act={act}
+              busy={busy}
+            />
+          </>
+        )}
+        {tab === "Customers" && (
+          <>
+            <div className="customer-toolbar">
+              <label className="field">
+                <span className="sr-only">Search customers</span>
+                <span className="search-control">
+                  <Search size={18} />
+                  <input
+                    placeholder="Find a player…"
+                    value={customerSearch}
+                    onChange={(e) => setCustomerSearch(e.target.value)}
+                  />
+                </span>
+              </label>
+              <button
+                className="small-button"
+                aria-pressed={showHidden}
+                onClick={() => setShowHidden(!showHidden)}
+              >
+                {showHidden ? "Show active customers" : "Show hidden customers"}
+              </button>
+            </div>
+            <p className="small">
+              {showHidden
+                ? "Hidden customers are kept safely here. Restore anyone whenever you want."
+                : "Hiding a customer tidies your list. Their lesson and payment history stays saved."}
+            </p>
+            {customers.filter(
+              (c) =>
+                hiddenIds.includes(c.id) === showHidden &&
+                (c.name + " " + c.email)
+                  .toLowerCase()
+                  .includes(customerSearch.toLowerCase()),
+            ).length === 0 && (
+              <div className="empty-state">
+                <Users size={32} />
                 <h3>
-                  {customer(r.customer_id)?.name}{" "}
-                  {r.suspicious ? "· flagged" : ""}
+                  {showHidden ? "No hidden customers" : "No players to show"}
                 </h3>
                 <p>
-                  {customer(r.customer_id)?.email} · {r.lesson_type} ·{" "}
-                  {r.duration} min · {r.participants} player(s)
-                  <br />
-                  {localDate(r.preferred_at)} · Rackets: {r.adult_rackets} adult
-                  / {r.junior_rackets} junior
+                  {customerSearch
+                    ? "Try another name or email."
+                    : "Customers appear here after their first request."}
                 </p>
+              </div>
+            )}
+            {customers
+              .filter(
+                (c) =>
+                  hiddenIds.includes(c.id) === showHidden &&
+                  (c.name + " " + c.email)
+                    .toLowerCase()
+                    .includes(customerSearch.toLowerCase()),
+              )
+              .map((c) => (
+                <details className="admin-card" key={c.id}>
+                  <summary>
+                    {c.name} · {c.email}
+                  </summary>
+                  <p>
+                    {c.phone} · Referral: {c.referral || "Not specified"}
+                  </p>
+                  <p>
+                    {requests.filter((r) => r.customer_id === c.id).length}{" "}
+                    requests ·{" "}
+                    {lessons.filter((l) => l.customer_id === c.id).length}{" "}
+                    lessons
+                  </p>
+                  <p>
+                    Packages:{" "}
+                    {purchases
+                      .filter((p) => p.customer_id === c.id)
+                      .map((p) => `${p.remaining}/${p.total_lessons} lessons`)
+                      .join(", ") || "None"}
+                  </p>
+                  <Editor table="customers" row={c} save={save} />
+                  <button
+                    className="small-button hide-customer"
+                    disabled={busy}
+                    onClick={() => void hideCustomer(c.id, !showHidden)}
+                  >
+                    {showHidden ? (
+                      <RotateCcw size={15} />
+                    ) : (
+                      <EyeOff size={15} />
+                    )}{" "}
+                    {showHidden ? "Restore customer" : "Hide customer"}
+                  </button>
+                  <button
+                    className="small-button"
+                    onClick={() =>
+                      act("block", {
+                        id: c.id,
+                        value: !data.blocked_customers.some(
+                          (x: Row) => x.customer_id === c.id,
+                        ),
+                        reason: "Manually managed by coach",
+                      })
+                    }
+                  >
+                    {data.blocked_customers.some(
+                      (x: Row) => x.customer_id === c.id,
+                    )
+                      ? "Unblock customer"
+                      : "Block new requests"}
+                  </button>
+                </details>
+              ))}
+            <CSV rows={customers} name="customers" />
+          </>
+        )}
+        {tab === "Packages" && (
+          <>
+            <h3>Create a package purchase</h3>
+            <form
+              className="admin-card"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                act("purchase", {
+                  customer_id: f.get("customer_id"),
+                  package_id: f.get("package_id"),
+                  participants: Number(f.get("participants")),
+                });
+              }}
+            >
+              <div className="form-grid">
+                <label className="field">
+                  Customer
+                  <select required name="customer_id">
+                    <option value="">Choose</option>
+                    {customers.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  Package
+                  <select required name="package_id">
+                    {data.packages
+                      .filter((p: Row) => p.enabled)
+                      .map((p: Row) => (
+                        <option key={p.id} value={p.id}>
+                          {p.lesson_type} · {p.lessons} lessons ·{" "}
+                          {money(p.cents)} / participant
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="field">
+                  Participants
+                  <input
+                    name="participants"
+                    type="number"
+                    min={1}
+                    max={4}
+                    defaultValue={1}
+                    required
+                  />
+                </label>
+              </div>
+              <button className="button" disabled={busy}>
+                Create purchase record
+              </button>
+            </form>
+            {purchases.map((p) => (
+              <article className="admin-card" key={p.id}>
+                <h3>
+                  {customer(p.customer_id)?.name} · {p.lesson_type}
+                </h3>
                 <p>
-                  {r.details.level} · {r.details.goals}
-                  <br />
-                  {r.details.recurrence}: {r.details.recurrence_notes}
+                  {p.remaining} of {p.total_lessons} lessons remaining ·{" "}
+                  {money(p.cents)} total · {money(balance(p, "purchase_id"))}{" "}
+                  received
                 </p>
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     const f = new FormData(e.currentTarget);
-                    act("approve", {
-                      id: r.id,
-                      court_id: f.get("court_id"),
-                      local_time: f.get("local_time") || undefined,
-                      purchase_id: f.get("purchase_id") || undefined,
+                    act("adjust_package", {
+                      id: p.id,
+                      delta: Number(f.get("delta")),
+                      reason: f.get("reason"),
                     });
                   }}
                 >
                   <div className="form-grid">
                     <label className="field">
-                      Approved court
-                      <select required name="court_id">
-                        <option value="">Choose court</option>
-                        {data.courts
-                          .filter(
-                            (c: Row) => c.approved && c.enabled && !c.closed,
-                          )
-                          .map((c: Row) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                      </select>
+                      Balance adjustment (+ / − lessons)
+                      <input name="delta" type="number" required />
                     </label>
                     <label className="field">
-                      Change requested time (Pacific, optional)
-                      <input type="datetime-local" name="local_time" />
-                    </label>
-                    <label className="field">
-                      Use prepaid package
-                      <select name="purchase_id">
-                        <option value="">No package</option>
-                        {purchases
-                          .filter(
-                            (p) =>
-                              p.customer_id === r.customer_id &&
-                              p.remaining > 0,
-                          )
-                          .map((p) => (
-                            <option value={p.id} key={p.id}>
-                              {p.remaining} remaining · {p.lesson_type} ·{" "}
-                              {p.id.slice(0, 8)}
-                            </option>
-                          ))}
-                      </select>
+                      Reason for audit trail
+                      <input name="reason" minLength={5} required />
                     </label>
                   </div>
-                  <div className="admin-actions">
-                    <button className="button" disabled={busy}>
-                      Approve appointment
-                    </button>
-                    <button
-                      className="small-button"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => act("decline", { id: r.id })}
-                    >
-                      Decline
-                    </button>
-                    <button
-                      className="small-button"
-                      type="button"
-                      onClick={() =>
-                        act("flag", { id: r.id, value: !r.suspicious })
-                      }
-                    >
-                      {r.suspicious ? "Clear flag" : "Flag suspicious"}
-                    </button>
-                  </div>
+                  <button className="small-button" disabled={busy}>
+                    Record correction
+                  </button>
                 </form>
               </article>
             ))}
-          <h3>Request history</h3>
-          <CSV rows={requests} name="requests" />
-          <p>
-            {requests.filter((r) => r.status === "approved").length} approved ·{" "}
-            {requests.filter((r) => r.status === "declined").length} declined
-          </p>
-        </>
-      )}
-      {tab === "Calendar" && (
-        <>
-          <ManualBooking
-            customers={customers}
-            courts={data.courts}
-            save={save}
-          />
-          <Calendar
-            lessons={lessons}
-            courts={data.courts}
-            customer={customer}
-            act={act}
-            busy={busy}
-          />
-        </>
-      )}
-      {tab === "Customers" && (
-        <>
-          {customers.map((c) => (
-            <details className="admin-card" key={c.id}>
-              <summary>
-                {c.name} · {c.email}
-              </summary>
-              <p>
-                {c.phone} · Referral: {c.referral || "Not specified"}
-              </p>
-              <p>
-                {requests.filter((r) => r.customer_id === c.id).length} requests
-                · {lessons.filter((l) => l.customer_id === c.id).length} lessons
-              </p>
-              <p>
-                Packages:{" "}
-                {purchases
-                  .filter((p) => p.customer_id === c.id)
-                  .map((p) => `${p.remaining}/${p.total_lessons} lessons`)
-                  .join(", ") || "None"}
-              </p>
-              <Editor table="customers" row={c} save={save} />
-              <button
-                className="small-button"
-                onClick={() =>
-                  act("block", {
-                    id: c.id,
-                    value: !data.blocked_customers.some(
-                      (x: Row) => x.customer_id === c.id,
-                    ),
-                    reason: "Manually managed by coach",
-                  })
-                }
-              >
-                {data.blocked_customers.some((x: Row) => x.customer_id === c.id)
-                  ? "Unblock customer"
-                  : "Block new requests"}
-              </button>
-            </details>
-          ))}
-          <CSV rows={customers} name="customers" />
-        </>
-      )}
-      {tab === "Packages" && (
-        <>
-          <h3>Create a package purchase</h3>
-          <form
-            className="admin-card"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              act("purchase", {
-                customer_id: f.get("customer_id"),
-                package_id: f.get("package_id"),
-                participants: Number(f.get("participants")),
-              });
-            }}
-          >
-            <div className="form-grid">
-              <label className="field">
-                Customer
-                <select required name="customer_id">
-                  <option value="">Choose</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                Package
-                <select required name="package_id">
-                  {data.packages
-                    .filter((p: Row) => p.enabled)
-                    .map((p: Row) => (
-                      <option key={p.id} value={p.id}>
-                        {p.lesson_type} · {p.lessons} lessons · {money(p.cents)}{" "}
-                        / participant
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label className="field">
-                Participants
-                <input
-                  name="participants"
-                  type="number"
-                  min={1}
-                  max={4}
-                  defaultValue={1}
-                  required
-                />
-              </label>
+            <CSV rows={data.package_ledger} name="package-ledger" />
+          </>
+        )}
+        {tab === "Revenue" && (
+          <>
+            <div className="notice">
+              Record money actually received. Refunds use a negative amount.
+              Never collect card information. Verify business Venmo eligibility
+              before use.
             </div>
-            <button className="button" disabled={busy}>
-              Create purchase record
-            </button>
-          </form>
-          {purchases.map((p) => (
-            <article className="admin-card" key={p.id}>
-              <h3>
-                {customer(p.customer_id)?.name} · {p.lesson_type}
-              </h3>
-              <p>
-                {p.remaining} of {p.total_lessons} lessons remaining ·{" "}
-                {money(p.cents)} total · {money(balance(p, "purchase_id"))}{" "}
-                received
-              </p>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const f = new FormData(e.currentTarget);
-                  act("adjust_package", {
-                    id: p.id,
-                    delta: Number(f.get("delta")),
-                    reason: f.get("reason"),
-                  });
-                }}
-              >
-                <div className="form-grid">
-                  <label className="field">
-                    Balance adjustment (+ / − lessons)
-                    <input name="delta" type="number" required />
-                  </label>
-                  <label className="field">
-                    Reason for audit trail
-                    <input name="reason" minLength={5} required />
-                  </label>
-                </div>
-                <button className="small-button" disabled={busy}>
-                  Record correction
-                </button>
-              </form>
-            </article>
-          ))}
-          <CSV rows={data.package_ledger} name="package-ledger" />
-        </>
-      )}
-      {tab === "Revenue" && (
-        <>
-          <div className="notice">
-            Record money actually received. Refunds use a negative amount. Never
-            collect card information. Verify business Venmo eligibility before
-            use.
-          </div>
-          <PaymentForm
-            lessons={lessons}
-            purchases={purchases}
-            customer={customer}
-            save={save}
-          />
-          <h3>Balances</h3>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Customer</th>
-                  <th>Record</th>
-                  <th>Total</th>
-                  <th>Collected</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[
-                  ...lessons
-                    .filter((l) => !l.package_purchase_id)
-                    .map((l) => ({ ...l, kind: "lesson_id" })),
-                  ...purchases.map((p) => ({ ...p, kind: "purchase_id" })),
-                ].map((r: Row) => {
-                  const paid = balance(r, r.kind);
-                  const refunded = payments.some(
-                    (p) => p[r.kind] === r.id && p.cents < 0,
-                  );
-                  return (
-                    <tr key={r.id}>
-                      <td>{customer(r.customer_id)?.name}</td>
-                      <td>
-                        {r.kind === "lesson_id" ? "Lesson" : "Package"}
-                        <small>{r.status || ""}</small>
-                      </td>
-                      <td>{money(r.cents)}</td>
-                      <td>{money(paid)}</td>
-                      <td>
-                        {paid >= r.cents
-                          ? "Paid"
-                          : paid > 0
-                            ? "Partially paid"
-                            : refunded
-                              ? "Refunded"
-                              : customer(r.customer_id)?.deposit_required
-                                ? "Deposit requested"
-                                : "Unpaid"}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <CSV rows={payments} name="payments" />
-          <CSV rows={lessons} name="lessons" />
-          <h3>Collected by lesson type</h3>
-          {["private", "group"].map((t) => (
-            <p key={t}>
-              {t}:{" "}
-              {money(
-                payments
-                  .filter(
-                    (p) =>
-                      (
-                        lessons.find((l) => l.id === p.lesson_id) ||
-                        purchases.find((x) => x.id === p.purchase_id)
-                      )?.lesson_type === t,
-                  )
-                  .reduce((s, p) => s + p.cents, 0),
-              )}
-            </p>
-          ))}
-        </>
-      )}
-      {tab === "Weather" && (
-        <>
-          <h3>Weather-affected lessons</h3>
-          <p>
-            Mark selected lessons as weather canceled. Package balances are
-            preserved. Check that the customer receives the weather notice;
-            contact them directly if delivery fails.
-          </p>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              for (const id of f.getAll("lesson")) {
-                try {
-                  await save("weather", { id });
-                } catch {
-                  break;
-                }
-              }
-            }}
-          >
-            {lessons
-              .filter((l) => l.status === "approved")
-              .map((l) => (
-                <label className="checkbox" key={l.id}>
-                  <input type="checkbox" name="lesson" value={l.id} />
-                  {localDate(l.starts_at)} · {customer(l.customer_id)?.name}
-                </label>
-              ))}
-            <button className="button" disabled={busy}>
-              Mark selected lessons
-            </button>
-          </form>
-          <p>Reschedule canceled lessons in Calendar.</p>
-        </>
-      )}
-      {tab === "Reviews" && (
-        <>
-          {data.reviews.length === 0 && (
-            <p>
-              No customer reviews yet. The public review section remains hidden.
-            </p>
-          )}
-          {data.reviews.map((r: Row) => (
-            <article className="admin-card" key={r.id}>
-              <h3>{r.display_name}</h3>
-              <p>{r.body}</p>
-              <p>Publication consent: {r.consent ? "Yes" : "No"}</p>
-              <Editor table="reviews" row={r} save={save} />
-            </article>
-          ))}
-        </>
-      )}
-      {tab === "Settings" && (
-        <>
-          <label className="field">
-            Manage
-            <select
-              value={section}
-              onChange={(e) => {
-                setSection(e.target.value);
-                setNewEntry(false);
-              }}
-            >
-              {Object.entries(labels).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
-          {templates[section] && (
-            <button className="small-button" onClick={() => setNewEntry(true)}>
-              Add entry
-            </button>
-          )}
-          {newEntry && (
-            <Editor
-              key={`${section}-new`}
-              table={section}
-              row={templates[section]}
+            <PaymentForm
+              lessons={lessons}
+              purchases={purchases}
+              customer={customer}
               save={save}
             />
-          )}
-          <div className="status">
-            {data[section].map((row: Row) => (
-              <div key={`${section}-${row.id}`}>
-                <Editor table={section} row={row} save={save} />
-                {section === "blocked_dates" && (
-                  <button
-                    className="small-button"
-                    onClick={() => act("remove_block", { id: row.id })}
-                  >
-                    Remove block
-                  </button>
+            <h3>Balances</h3>
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Record</th>
+                    <th>Total</th>
+                    <th>Collected</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    ...lessons
+                      .filter((l) => !l.package_purchase_id)
+                      .map((l) => ({ ...l, kind: "lesson_id" })),
+                    ...purchases.map((p) => ({ ...p, kind: "purchase_id" })),
+                  ].map((r: Row) => {
+                    const paid = balance(r, r.kind);
+                    const refunded = payments.some(
+                      (p) => p[r.kind] === r.id && p.cents < 0,
+                    );
+                    return (
+                      <tr key={r.id}>
+                        <td>{customer(r.customer_id)?.name}</td>
+                        <td>
+                          {r.kind === "lesson_id" ? "Lesson" : "Package"}
+                          <small>{r.status || ""}</small>
+                        </td>
+                        <td>{money(r.cents)}</td>
+                        <td>{money(paid)}</td>
+                        <td>
+                          {paid >= r.cents
+                            ? "Paid"
+                            : paid > 0
+                              ? "Partially paid"
+                              : refunded
+                                ? "Refunded"
+                                : customer(r.customer_id)?.deposit_required
+                                  ? "Deposit requested"
+                                  : "Unpaid"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <CSV rows={payments} name="payments" />
+            <CSV rows={lessons} name="lessons" />
+            <h3>Collected by lesson type</h3>
+            {["private", "group"].map((t) => (
+              <p key={t}>
+                {t}:{" "}
+                {money(
+                  payments
+                    .filter(
+                      (p) =>
+                        (
+                          lessons.find((l) => l.id === p.lesson_id) ||
+                          purchases.find((x) => x.id === p.purchase_id)
+                        )?.lesson_type === t,
+                    )
+                    .reduce((s, p) => s + p.cents, 0),
                 )}
-              </div>
-            ))}
-          </div>
-          <details>
-            <summary>Audit trail</summary>
-            <CSV rows={data.audit_records} name="audit" />
-            <p>{data.audit_records.length} records loaded (up to 1,000).</p>
-          </details>
-        </>
-      )}
-      {tab === "Referrals" && (
-        <>
-          <h3>Share a little court time.</h3>
-          <p>
-            Share your published lesson link with friends and families. Only
-            generate a referral QR code after your permanent site URL is
-            configured.
-          </p>
-          <ReferralQR />
-          <h3>Interest list</h3>
-          {data.interests.map((r: Row) => (
-            <article className="admin-card" key={r.id}>
-              <strong>{customer(r.customer_id)?.name}</strong>
-              <p>
-                {customer(r.customer_id)?.email}
-                <br />
-                {r.message}
               </p>
-            </article>
-          ))}
-          <CSV rows={data.interests} name="interest" />
-        </>
-      )}
+            ))}
+          </>
+        )}
+        {tab === "Weather" && (
+          <>
+            <h3>Weather-affected lessons</h3>
+            <p>
+              Mark selected lessons as weather canceled. Package balances are
+              preserved. Check that the customer receives the weather notice;
+              contact them directly if delivery fails.
+            </p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                for (const id of f.getAll("lesson")) {
+                  try {
+                    await save("weather", { id });
+                  } catch {
+                    break;
+                  }
+                }
+              }}
+            >
+              {lessons
+                .filter((l) => l.status === "approved")
+                .map((l) => (
+                  <label className="checkbox" key={l.id}>
+                    <input type="checkbox" name="lesson" value={l.id} />
+                    {localDate(l.starts_at)} · {customer(l.customer_id)?.name}
+                  </label>
+                ))}
+              <button className="button" disabled={busy}>
+                Mark selected lessons
+              </button>
+            </form>
+            <p>Reschedule canceled lessons in Calendar.</p>
+          </>
+        )}
+        {tab === "Reviews" && (
+          <>
+            {data.reviews.length === 0 && (
+              <p>
+                No customer reviews yet. The public review section remains
+                hidden.
+              </p>
+            )}
+            {data.reviews.map((r: Row) => (
+              <article className="admin-card" key={r.id}>
+                <h3>{r.display_name}</h3>
+                <p>{r.body}</p>
+                <p>Publication consent: {r.consent ? "Yes" : "No"}</p>
+                <Editor table="reviews" row={r} save={save} />
+              </article>
+            ))}
+          </>
+        )}
+        {tab === "Settings" && (
+          <>
+            <label className="field">
+              Manage
+              <select
+                value={section}
+                onChange={(e) => {
+                  setSection(e.target.value);
+                  setNewEntry(false);
+                }}
+              >
+                {Object.entries(labels).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {templates[section] && (
+              <button
+                className="small-button"
+                onClick={() => setNewEntry(true)}
+              >
+                Add entry
+              </button>
+            )}
+            {newEntry && (
+              <Editor
+                key={`${section}-new`}
+                table={section}
+                row={templates[section]}
+                save={save}
+              />
+            )}
+            <div className="status">
+              {data[section].map((row: Row) => (
+                <div key={`${section}-${row.id}`}>
+                  <Editor table={section} row={row} save={save} />
+                  {section === "blocked_dates" && (
+                    <button
+                      className="small-button"
+                      onClick={() => act("remove_block", { id: row.id })}
+                    >
+                      Remove block
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <details>
+              <summary>Audit trail</summary>
+              <CSV rows={data.audit_records} name="audit" />
+              <p>{data.audit_records.length} records loaded (up to 1,000).</p>
+            </details>
+          </>
+        )}
+        {tab === "Referrals" && (
+          <>
+            <h3>Share a little court time.</h3>
+            <p>
+              Share your published lesson link with friends and families. Only
+              generate a referral QR code after your permanent site URL is
+              configured.
+            </p>
+            <ReferralQR />
+            <h3>Interest list</h3>
+            {data.interests.map((r: Row) => (
+              <article className="admin-card" key={r.id}>
+                <strong>{customer(r.customer_id)?.name}</strong>
+                <p>
+                  {customer(r.customer_id)?.email}
+                  <br />
+                  {r.message}
+                </p>
+              </article>
+            ))}
+            <CSV rows={data.interests} name="interest" />
+          </>
+        )}
+      </div>
     </main>
   );
 }
@@ -1242,181 +1507,6 @@ function PaymentForm({
     </form>
   );
 }
-function Calendar({
-  lessons,
-  courts,
-  customer,
-  act,
-  busy,
-}: {
-  lessons: Row[];
-  courts: Row[];
-  customer: (id: string) => Row | undefined;
-  act: (a: string, p: Row) => void;
-  busy: boolean;
-}) {
-  const [view, setView] = useState("week");
-  const [date, setDate] = useState(() =>
-    new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }),
-  );
-  const [court, setCourt] = useState("");
-  const [type, setType] = useState("");
-  const start = new Date(`${date}T12:00:00Z`);
-  if (view === "month") start.setUTCDate(1);
-  const days = Array.from(
-    {
-      length:
-        view === "day"
-          ? 1
-          : view === "week"
-            ? 7
-            : new Date(
-                start.getUTCFullYear(),
-                start.getUTCMonth() + 1,
-                0,
-              ).getUTCDate(),
-    },
-    (_, i) => {
-      const d = new Date(start);
-      d.setUTCDate(d.getUTCDate() + i);
-      return d.toISOString().slice(0, 10);
-    },
-  );
-  const filtered = lessons.filter(
-    (l) =>
-      (!court || l.court_id === court) && (!type || l.lesson_type === type),
-  );
-  return (
-    <>
-      <div className="form-grid">
-        <label className="field">
-          View
-          <select value={view} onChange={(e) => setView(e.target.value)}>
-            {["day", "week", "month"].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          Starting date
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
-        </label>
-        <label className="field">
-          Court
-          <select value={court} onChange={(e) => setCourt(e.target.value)}>
-            <option value="">All courts</option>
-            {courts.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          Lesson type
-          <select value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="">All lessons</option>
-            <option value="private">Private</option>
-            <option value="group">Group</option>
-          </select>
-        </label>
-      </div>
-      <div className="calendar-days">
-        {days.map((d) => (
-          <div className="calendar-day" key={d}>
-            <strong>{d}</strong>
-            {filtered
-              .filter(
-                (l) =>
-                  new Date(l.starts_at).toLocaleDateString("en-CA", {
-                    timeZone: "America/Los_Angeles",
-                  }) === d,
-              )
-              .map((l) => (
-                <a
-                  className="calendar-event"
-                  href={`#lesson-${l.id}`}
-                  key={l.id}
-                >
-                  {localDate(l.starts_at)}
-                  <br />
-                  {customer(l.customer_id)?.name} · {l.status}
-                </a>
-              ))}
-          </div>
-        ))}
-      </div>
-      <h3 className="status">Manage lessons</h3>
-      {filtered
-        .filter((l) => l.status !== "completed")
-        .map((l) => (
-          <details className="admin-card" key={l.id} id={`lesson-${l.id}`}>
-            <summary>
-              {localDate(l.starts_at)} · {customer(l.customer_id)?.name} ·{" "}
-              {l.status}
-            </summary>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                act("reschedule", {
-                  id: l.id,
-                  local_time: f.get("time"),
-                  court_id: f.get("court"),
-                });
-              }}
-            >
-              <label className="field">
-                New time (Pacific)
-                <input type="datetime-local" required name="time" />
-              </label>
-              <label className="field">
-                Court
-                <select name="court" defaultValue={l.court_id}>
-                  {courts
-                    .filter((c) => c.approved && c.enabled && !c.closed)
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <div className="admin-actions">
-                <button className="small-button" disabled={busy}>
-                  Reschedule
-                </button>
-                {l.status === "approved" && (
-                  <>
-                    <button
-                      type="button"
-                      className="small-button"
-                      disabled={busy}
-                      onClick={() => act("complete", { id: l.id })}
-                    >
-                      Mark completed
-                    </button>
-                    <button
-                      type="button"
-                      className="small-button"
-                      disabled={busy}
-                      onClick={() => act("cancel", { id: l.id })}
-                    >
-                      Cancel lesson
-                    </button>
-                  </>
-                )}
-              </div>
-            </form>
-          </details>
-        ))}
-    </>
-  );
-}
 function ReferralQR() {
   const [image, setImage] = useState("");
   const [error, setError] = useState("");
@@ -1463,7 +1553,8 @@ function ReferralQR() {
         </>
       ) : (
         <p className="notice">
-          Set VITE_SITE_URL to your published HTTPS address first.
+          Your website link is not configured yet. Finish the site setup to
+          create a sharing code.
         </p>
       )}
       <p role="alert">{error}</p>
@@ -1483,11 +1574,10 @@ function ManualBooking({
   const [busy, setBusy] = useState(false);
   return (
     <details className="admin-card">
-      <summary>Create manual appointment</summary>
+      <summary>Add a lesson</summary>
       <p>
-        For an existing, email-verified customer. New customers must verify
-        their email first. This appointment uses the same approval, price,
-        court, and availability checks.
+        Choose a customer who has already signed in, then pick their lesson and
+        court. New customers can get started through your booking page.
       </p>
       <form
         onSubmit={async (e) => {

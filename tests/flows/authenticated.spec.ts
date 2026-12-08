@@ -6,6 +6,7 @@ const pricing = [
   { id: "p", lesson_type: "private", duration: 60, cents: 4000 },
   { id: "g", lesson_type: "group", duration: 60, cents: 3000 },
 ];
+let testDashboard: Record<string, any>;
 const calls: { action: string; payload: Record<string, unknown> }[] = [];
 test.beforeEach(async ({ page }) => {
   calls.length = 0;
@@ -21,26 +22,27 @@ test.beforeEach(async ({ page }) => {
           role: "authenticated",
         }) +
         ".test";
-      localStorage.setItem(
-        "sb-test-auth-token",
-        JSON.stringify({
-          access_token: token,
-          refresh_token: "test-refresh",
-          token_type: "bearer",
-          expires_in: 3600,
-          expires_at: Math.floor(Date.now() / 1000) + 3600,
-          user: {
-            id: customer,
-            email: "parent@example.test",
-            email_confirmed_at: "2026-01-01",
-            aud: "authenticated",
-            role: "authenticated",
-            app_metadata: {},
-            user_metadata: {},
-            created_at: "2026-01-01",
-          },
-        }),
-      );
+      if (!localStorage.getItem("sb-test-auth-token"))
+        localStorage.setItem(
+          "sb-test-auth-token",
+          JSON.stringify({
+            access_token: token,
+            refresh_token: "test-refresh",
+            token_type: "bearer",
+            expires_in: 3600,
+            expires_at: Math.floor(Date.now() / 1000) + 3600,
+            user: {
+              id: customer,
+              email: "parent@example.test",
+              email_confirmed_at: "2026-01-01",
+              aud: "authenticated",
+              role: "authenticated",
+              app_metadata: {},
+              user_metadata: {},
+              created_at: "2026-01-01",
+            },
+          }),
+        );
     },
     { customer },
   );
@@ -50,18 +52,24 @@ test.beforeEach(async ({ page }) => {
       body: 'window.turnstile={render:function(el,o){queueMicrotask(()=>o.callback("test-challenge"));return "test-id"},remove:function(){},reset:function(){}};',
     }),
   );
-  await page.route("https://test.supabase.co/**", (route) =>
-    route.fulfill({
+  let savedMetadata: Record<string, unknown> = {};
+  await page.route("https://test.supabase.co/**", async (route) => {
+    if (route.request().method() === "PUT")
+      savedMetadata = {
+        ...savedMetadata,
+        ...route.request().postDataJSON().data,
+      };
+    return route.fulfill({
       json: {
         id: customer,
         email: "parent@example.test",
         email_confirmed_at: "2026-01-01",
         app_metadata: {},
-        user_metadata: {},
+        user_metadata: savedMetadata,
       },
-    }),
-  );
-  const data = {
+    });
+  });
+  const data: Record<string, any> = {
     business_settings: [
       {
         id: true,
@@ -138,6 +146,7 @@ test.beforeEach(async ({ page }) => {
     recurring_schedules: [],
     audit_records: [],
   };
+  testDashboard = data;
   await page.route("**/api/coach", async (route) => {
     const body = route.request().postDataJSON();
     calls.push(body);
@@ -153,6 +162,9 @@ test.beforeEach(async ({ page }) => {
       });
     if (body.action === "dashboard") return route.fulfill({ json: data });
     if (body.action === "approve") data.booking_requests[0].status = "approved";
+    if (body.action === "cancel")
+      data.lessons.find((l: any) => l.id === body.payload.id).status =
+        "canceled";
     return route.fulfill({ json: { ok: true, status: "pending" } });
   });
 });
@@ -181,7 +193,7 @@ test("all dashboard tabs render and requests approve", async ({
 }, info) => {
   await page.goto("/admin");
   await expect(
-    page.getByRole("heading", { name: "Your court. Your business." }),
+    page.getByRole("heading", { name: "Your coaching, at a glance." }),
   ).toBeVisible();
   for (const tab of [
     "Calendar",
@@ -328,4 +340,96 @@ test("booking blocks dates outside the window and retains fields after a server 
     "Test Parent",
   );
   await expect(date).toHaveValue("2027-01-04T10:00");
+});
+
+test("calendar shows booked lessons by default and preserves canceled lessons in history", async ({
+  page,
+}, info) => {
+  testDashboard.lessons = ["approved", "canceled", "weather", "completed"].map(
+    (status, i) => ({
+      id: "lesson-" + i,
+      customer_id: customer,
+      court_id: court,
+      lesson_type: "private",
+      starts_at: `2027-01-0${4 + i}T18:00:00Z`,
+      ends_at: `2027-01-0${4 + i}T19:00:00Z`,
+      status,
+      cents: 4000,
+    }),
+  );
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Calendar", exact: true }).click();
+  await page.getByLabel("Jump to date").fill("2027-01-04");
+  await expect(page.locator(".lesson-chip")).toHaveCount(1);
+  await expect(page.locator(".lesson-card")).toHaveCount(1);
+  await expect(page.locator("#lesson-lesson-1")).toHaveCount(0);
+  await page.screenshot({
+    path: `docs/calendar-${info.project.name}.png`,
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Month", exact: true }).click();
+  await expect(page.locator(".calendar-blank")).toHaveCount(4);
+  await expect(page.locator(".schedule-day")).toHaveCount(31);
+  await page.getByRole("button", { name: "Next period" }).click();
+  await expect(
+    page.getByRole("heading", { name: "February 2027" }),
+  ).toBeVisible();
+  await expect(page.locator(".lesson-chip")).toHaveCount(0);
+  await page.getByRole("button", { name: "Previous period" }).click();
+  await page.locator("#lesson-lesson-0 summary").click();
+  await page
+    .getByRole("button", { name: "Cancel lesson", exact: true })
+    .click();
+  await expect(page.locator(".lesson-chip")).toHaveCount(0);
+  await expect(page.locator(".lesson-card")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Lesson history", exact: true })
+    .click();
+  await expect(page.locator(".lesson-card")).toHaveCount(4);
+  await expect(page.locator("#lesson-lesson-0")).toContainText("Canceled");
+  await expect(page.locator("#lesson-lesson-3")).toContainText("Completed");
+});
+test("customer hiding persists and can be reversed without deleting records", async ({
+  page,
+}) => {
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Customers", exact: true }).click();
+  await page.locator("summary").filter({ hasText: "Test Parent" }).click();
+  await page
+    .getByRole("button", { name: "Hide customer", exact: true })
+    .click();
+  await expect(
+    page.locator("summary").filter({ hasText: "Test Parent" }),
+  ).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Customers", exact: true }).click();
+  await expect(
+    page.locator("summary").filter({ hasText: "Test Parent" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Show hidden customers" }).click();
+  await page.locator("summary").filter({ hasText: "Test Parent" }).click();
+  await page
+    .getByRole("button", { name: "Restore customer", exact: true })
+    .click();
+  await expect(
+    page.locator("summary").filter({ hasText: "Test Parent" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Show active customers" }).click();
+  await expect(
+    page.locator("summary").filter({ hasText: "Test Parent" }),
+  ).toBeVisible();
+  expect(testDashboard.customers).toHaveLength(1);
+  expect(calls.some((c) => c.action === "block" || c.action === "delete")).toBe(
+    false,
+  );
+});
+test("sign out leaves the private dashboard", async ({ page }) => {
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Private sign-in" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Dashboard", exact: true }),
+  ).toHaveCount(0);
 });
