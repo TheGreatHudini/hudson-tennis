@@ -669,12 +669,18 @@ function Seo() {
     window.scrollTo(0, 0);
     const path = pathname.replace(/\/+$/, "") || "/";
     const meta = pageMetadata[path];
-    const name = meta?.[0] ?? (path === "/review" ? "Leave a review" : "Hudson Tennis");
+    const name =
+      meta?.[0] ?? (path === "/review" ? "Leave a review" : "Hudson Tennis");
     document.title = `${name} | Hudson Tennis Coaching`;
     if (meta) {
-      document.querySelector('meta[name="description"]')?.setAttribute("content", meta[1]);
-      const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-      if (canonical) canonical.href = new URL(canonicalPath(path), canonical.href).href;
+      document
+        .querySelector('meta[name="description"]')
+        ?.setAttribute("content", meta[1]);
+      const canonical = document.querySelector<HTMLLinkElement>(
+        'link[rel="canonical"]',
+      );
+      if (canonical)
+        canonical.href = new URL(canonicalPath(path), canonical.href).href;
     }
     document
       .querySelector('meta[name="robots"]')
@@ -687,7 +693,7 @@ function Seo() {
 }
 export function Site() {
   const [open, setOpen] = useState(false);
-  const [catalog, setCatalog] = useState<Row>({ mode: "prelaunch" });
+  const [catalog, setCatalog] = useState<Row>({ mode: "loading" });
   useEffect(() => {
     api("catalog")
       .then((c) => {
@@ -707,8 +713,9 @@ export function Site() {
           b.highlights = c.content.highlights;
         setCatalog(c);
       })
-      .catch(() => {});
+      .catch(() => setCatalog({ mode: "unavailable" }));
   }, []);
+  const prelaunch = catalog.mode === "prelaunch";
   return (
     <>
       <Seo />
@@ -716,11 +723,11 @@ export function Site() {
         Skip to content
       </a>
       <div className="announcement">
-        {catalog.mode === "live"
-          ? "Personalized coaching. Bellingham, Washington."
-          : "A new season is coming. Join the interest list."}
+        {prelaunch
+          ? "A new season is coming. Join the interest list."
+          : "Personalized coaching. Bellingham, Washington."}
         <Link to="/book">
-          {catalog.mode === "live" ? "Request a lesson" : "Get in touch"} ↗
+          {prelaunch ? "Join the interest list" : "Request a lesson"} ↗
         </Link>
       </div>
       <header className="wrap header">
@@ -802,26 +809,35 @@ export function Site() {
               <main className="wrap page">
                 <PageHead
                   label={
-                    catalog.mode === "live"
-                      ? "LET’S FIND YOUR NEXT LESSON"
-                      : "JOIN THE INTEREST LIST"
+                    prelaunch
+                      ? "JOIN THE INTEREST LIST"
+                      : "LET’S FIND YOUR NEXT LESSON"
                   }
                   title={
-                    catalog.mode === "live"
-                      ? "Your next good game."
-                      : "First in line. First on court."
+                    prelaunch
+                      ? "First in line. First on court."
+                      : "Your next good game."
                   }
                 >
-                  {catalog.mode === "live"
-                    ? "Choose your preferences. Hudson will personally review your request."
-                    : "Leave your interest in lessons. We’ll follow up when coaching is ready to begin. No payments or appointments are confirmed yet."}
+                  {prelaunch
+                    ? "Leave your interest in lessons. We’ll follow up when coaching is ready to begin. No payments or appointments are confirmed yet."
+                    : "Choose your preferences. Hudson will personally review your request."}
                 </PageHead>
                 <div className="booking-layout">
                   <div className="booking-form-card">
                     {catalog.mode === "live" ? (
                       <Booking catalog={catalog} />
-                    ) : (
+                    ) : prelaunch ? (
                       <Interest />
+                    ) : catalog.mode === "loading" ? (
+                      <p role="status">Loading lesson options…</p>
+                    ) : (
+                      <p role="status">
+                        Booking options are temporarily unavailable.{" "}
+                        <Link to="/contact">
+                          Contact Hudson about a lesson.
+                        </Link>
+                      </p>
                     )}
                   </div>
                   <aside className="booking-aside">

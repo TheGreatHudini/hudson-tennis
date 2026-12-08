@@ -192,3 +192,21 @@ test("trailing-slash routes keep page titles and admin noindex", async ({
   ).toBeVisible();
   await expect(page.getByLabel("Admin email")).toBeVisible();
 });
+
+test("a catalog outage keeps the booking page out of prelaunch mode", async ({
+  page,
+}) => {
+  await page.route("**/api/coach", (route) =>
+    route.fulfill({ status: 503, json: { error: "Unavailable" } }),
+  );
+  await page.goto("/book/");
+  await expect(
+    page.getByText("Booking options are temporarily unavailable."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "First in line. First on court." }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Contact Hudson about a lesson." }),
+  ).toHaveAttribute("href", "/contact");
+});
