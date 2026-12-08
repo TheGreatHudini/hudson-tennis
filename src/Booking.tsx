@@ -406,10 +406,27 @@ export function Booking({ catalog }: { catalog: Row }) {
       </section>
       <section className="form-section">
         <h2>02 / A time that works</h2>
+        {catalog.booking_window && (
+          <p className="notice" id="booking-window">
+            Please request at least {catalog.booking_window.min_notice_hours}{" "}
+            hours ahead and no more than{" "}
+            {catalog.booking_window.max_advance_days} days in advance. All times
+            are Pacific.
+          </p>
+        )}
         <div className="form-grid">
           <label className="field">
             Preferred date and time (Pacific)
-            <input name="preferred_local" type="datetime-local" required />
+            <input
+              name="preferred_local"
+              type="datetime-local"
+              required
+              min={catalog.booking_window?.earliest_local}
+              max={catalog.booking_window?.latest_local}
+              aria-describedby={
+                catalog.booking_window ? "booking-window" : undefined
+              }
+            />
           </label>
           <label className="field">
             Preferred court
@@ -511,7 +528,11 @@ export function Booking({ catalog }: { catalog: Row }) {
         <button className="button" disabled={busy || !token}>
           {busy ? "Submitting…" : "Submit lesson request"}
         </button>
-        <p role="alert">{message}</p>
+        {message && (
+          <p role="alert" className="notice error status">
+            {message}
+          </p>
+        )}
       </section>
     </form>
   );

@@ -275,3 +275,57 @@ test("business editor saves launch choices and public content", async ({
   expect(row.launch_checks).toMatchObject({ contact: false });
   expect(row.content).toMatchObject({ biography: "Coaching with a plan." });
 });
+
+test("booking blocks dates outside the window and retains fields after a server rejection", async ({
+  page,
+}) => {
+  let submitted = 0;
+  await page.route("**/api/coach", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === "catalog")
+      return route.fulfill({
+        json: {
+          mode: "live",
+          pricing,
+          courts: [],
+          packages: [],
+          booking_window: {
+            min_notice_hours: 24,
+            max_advance_days: 60,
+            earliest_local: "2027-01-02T10:00",
+            latest_local: "2027-03-01T10:00",
+          },
+        },
+      });
+    if (body.action === "request") {
+      submitted++;
+      return route.fulfill({
+        status: 400,
+        json: {
+          error:
+            "You already have a pending or approved request for this lesson type at that time. Choose a different time.",
+        },
+      });
+    }
+    return route.fallback();
+  });
+  await page.goto("/book");
+  await page.getByLabel("Adult / guardian name").fill("Test Parent");
+  await page.getByLabel("I am an adult participant").check();
+  const date = page.getByLabel("Preferred date and time (Pacific)");
+  await date.fill("2027-01-01T10:00");
+  await page.getByRole("button", { name: "Submit lesson request" }).click();
+  expect(submitted).toBe(0);
+  expect(
+    await date.evaluate(
+      (input: HTMLInputElement) => input.validity.rangeUnderflow,
+    ),
+  ).toBe(true);
+  await date.fill("2027-01-04T10:00");
+  await page.getByRole("button", { name: "Submit lesson request" }).click();
+  await expect(page.getByRole("alert")).toContainText("already have");
+  await expect(page.getByLabel("Adult / guardian name")).toHaveValue(
+    "Test Parent",
+  );
+  await expect(date).toHaveValue("2027-01-04T10:00");
+});

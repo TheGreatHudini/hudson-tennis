@@ -1,13 +1,15 @@
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requestSchema } from "../../src/validation";
+import { bookingWindow } from "../../src/booking-window";
+import { requestError } from "../request-error";
 export interface Env {
   SUPABASE_URL: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
   TURNSTILE_SECRET_KEY: string;
   PUBLIC_SITE_URL: string;
   RATE_LIMIT_SALT: string;
-    BREVO_API_KEY: string;
+  BREVO_API_KEY: string;
   BREVO_SENDER_EMAIL: string;
   BREVO_SENDER_NAME: string;
 }
@@ -25,34 +27,31 @@ async function sendEmail(
   env: Env,
   email: string,
   subject: string,
-  message: string
+  message: string,
 ) {
   if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL || !email) {
     return false;
   }
 
   try {
-    const response = await fetch(
-      "https://api.brevo.com/v3/smtp/email",
-      {
-        method: "POST",
-        headers: {
-          "api-key": env.BREVO_API_KEY,
-          "Content-Type": "application/json",
-          "Accept": "application/json"
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": env.BREVO_API_KEY,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        sender: {
+          name: env.BREVO_SENDER_NAME || "Hudson Tennis Coaching",
+          email: env.BREVO_SENDER_EMAIL,
         },
-        body: JSON.stringify({
-          sender: {
-            name: env.BREVO_SENDER_NAME || "Hudson Tennis Coaching",
-            email: env.BREVO_SENDER_EMAIL
-          },
-          to: [{ email }],
-          subject,
-          textContent: message
-        }),
-        signal: AbortSignal.timeout(8000)
-      }
-    );
+        to: [{ email }],
+        subject,
+        textContent: message,
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
 
     if (!response.ok) {
       console.error("Brevo email failed", response.status);
@@ -213,9 +212,13 @@ export async function onRequestPost({
     });
     const get = async (table: string) => {
       const rows: Record<string, unknown>[] = [];
-      const order = table === 'blocked_customers' ? 'customer_id' : 'id';
+      const order = table === "blocked_customers" ? "customer_id" : "id";
       for (let offset = 0; ; offset += 1000) {
-        const { data, error } = await db.from(table).select('*').order(order).range(offset, offset + 999);
+        const { data, error } = await db
+          .from(table)
+          .select("*")
+          .order(order)
+          .range(offset, offset + 999);
         if (error) throw error;
         rows.push(...data);
         if (data.length < 1000) return rows;
@@ -223,7 +226,10 @@ export async function onRequestPost({
     };
     if (action === "catalog") {
       const [settings, pricing, packages, courts, reviews] = await Promise.all([
-        db.from("business_settings").select("mode,content").single(),
+        db
+          .from("business_settings")
+          .select("mode,content,min_notice_hours,max_advance_days")
+          .single(),
         db
           .from("pricing")
           .select("id,lesson_type,duration,cents")
@@ -246,10 +252,14 @@ export async function onRequestPost({
           .eq("approved", true)
           .eq("consent", true),
       ]);
-      if ([settings, pricing, packages, courts, reviews].some((r) => r.error))
+      if (!settings.data || [settings, pricing, packages, courts, reviews].some((r) => r.error))
         return json({ error: "Configuration temporarily unavailable" }, 503);
       return json({
         mode: settings.data?.mode || "prelaunch",
+        booking_window: bookingWindow(
+          settings.data.min_notice_hours,
+          settings.data.max_advance_days,
+        ),
         content: settings.data?.content || {},
         pricing: pricing.data,
         packages: packages.data,
@@ -369,17 +379,16 @@ export async function onRequestPost({
       if (error)
         return json(
           {
-            error:
-              "The request could not be accepted. Check your date and lesson options, or try again later. An existing or pending request may already be on file.",
+            error: requestError(error),
           },
           400,
         );
-            if (action === "request" && user.email) {
+      if (action === "request" && user.email) {
         await sendEmail(
           env,
           user.email,
           "Tennis lesson request received",
-          "Thanks for requesting a lesson with Hudson Tennis Coaching! Your request is pending approval. No payment is due yet."
+          "Thanks for requesting a lesson with Hudson Tennis Coaching! Your request is pending approval. No payment is due yet.",
         );
       }
 
@@ -390,7 +399,8 @@ export async function onRequestPost({
           ? "New interest registration"
           : "New tennis lesson request",
         "You have a new submission. View your dashboard at " +
-          env.PUBLIC_SITE_URL + "/admin/"
+          env.PUBLIC_SITE_URL +
+          "/admin/",
       );
 
       return json({
@@ -426,7 +436,7 @@ export async function onRequestPost({
         p_court: v.court_id,
         p_purchase: v.purchase_id,
       });
-            if (error) return json({ error: error.message }, 400);
+      if (error) return json({ error: error.message }, 400);
 
       try {
         const { data: customer } = await db
@@ -440,7 +450,7 @@ export async function onRequestPost({
             env,
             customer.email,
             "Your tennis lesson is confirmed!",
-            "Hudson has scheduled your tennis lesson. Please contact Hudson Tennis Coaching with any questions."
+            "Hudson has scheduled your tennis lesson. Please contact Hudson Tennis Coaching with any questions.",
           );
         }
       } catch {
@@ -520,7 +530,7 @@ export async function onRequestPost({
       p_action: action,
       p_data: actionSchemas[action].parse(payload),
     });
-        if (error) return json({ error: error.message }, 400);
+    if (error) return json({ error: error.message }, 400);
 
     try {
       const subjects: Record<string, string> = {
@@ -528,13 +538,11 @@ export async function onRequestPost({
         decline: "Tennis lesson request update",
         cancel: "Your tennis lesson has been canceled",
         weather: "Weather cancellation notice",
-        reschedule: "Your tennis lesson has been rescheduled"
+        reschedule: "Your tennis lesson has been rescheduled",
       };
 
       if (subjects[action]) {
-        const recordId = action === "approve"
-          ? data?.id
-          : payload.id;
+        const recordId = action === "approve" ? data?.id : payload.id;
 
         const { data: record } = await db
           .from(action === "decline" ? "booking_requests" : "lessons")
@@ -551,18 +559,21 @@ export async function onRequestPost({
 
           if (customer?.email) {
             const details = record.starts_at
-              ? "\nLesson time: " + new Date(record.starts_at)
-                  .toLocaleString("en-US", {
-                    timeZone: "America/Los_Angeles"
-                  }) + " Pacific Time."
+              ? "\nLesson time: " +
+                new Date(record.starts_at).toLocaleString("en-US", {
+                  timeZone: "America/Los_Angeles",
+                }) +
+                " Pacific Time."
               : "";
 
             await sendEmail(
               env,
               customer.email,
               subjects[action],
-              subjects[action] + "." + details +
-                "\n\nPlease contact Hudson Tennis Coaching with any questions."
+              subjects[action] +
+                "." +
+                details +
+                "\n\nPlease contact Hudson Tennis Coaching with any questions.",
             );
           }
         }

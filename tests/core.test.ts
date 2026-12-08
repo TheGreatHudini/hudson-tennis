@@ -190,3 +190,47 @@ describe("API boundaries", () => {
     expect(r.status).toBe(503);
   });
 });
+
+describe("request rejection guidance", () => {
+  it.each([
+    [
+      { code: "P0001", message: "Date is outside the booking window" },
+      "too soon",
+    ],
+    [{ code: "23505", message: "duplicate private key" }, "already have"],
+    [
+      { code: "P0001", message: "Pending request limit reached" },
+      "waiting for approval",
+    ],
+  ])(
+    "returns a useful safe failure from the booking endpoint",
+    async (error, expected) => {
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValue(
+            new Response(
+              JSON.stringify({ success: true, hostname: "tennis.example" }),
+            ),
+          ),
+      );
+      from.mockReturnValue({ insert: async () => ({ error: null }) });
+      rpc.mockImplementation(async (name) =>
+        name === "consume_rate"
+          ? { data: true, error: null }
+          : { data: null, error },
+      );
+      try {
+        const response = await call("request", {
+          ...request,
+          turnstile: "test-challenge",
+        });
+        expect(response.status).toBe(400);
+        expect((await response.json()).error).toContain(expected);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+});
