@@ -179,11 +179,16 @@ test("trailing-slash routes keep page titles and admin noindex", async ({
   page,
 }) => {
   await page.goto("/about/");
-  await expect(page).toHaveTitle("Your coach | Hudson Tennis Coaching");
+  await expect(page).toHaveTitle(
+    "Meet Hudson Daughters | Hudson Tennis Coaching",
+  );
   await page.goto("/admin/");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
     "content",
     "noindex,nofollow",
   );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Private sign-in" }),
+  ).toBeVisible();
   await expect(page.getByLabel("Admin email")).toBeVisible();
 });

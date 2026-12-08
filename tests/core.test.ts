@@ -64,8 +64,11 @@ beforeEach(() => {
   createUser.mockResolvedValue({ data: { user }, error: null });
   from.mockReturnValue({
     select: () => ({
-      ilike: () => ({ maybeSingle: async () => ({ data: { id: user.id } }) }),
-      eq: () => ({ maybeSingle: async () => ({ data: null }) }),
+      eq: (column: string) => ({
+        maybeSingle: async () => ({
+          data: column === "email" ? { id: user.id } : null,
+        }),
+      }),
     }),
   });
   rpc.mockResolvedValue({ data: true, error: null });
@@ -308,4 +311,37 @@ it("sends usable branded request and approval confirmations through Brevo", asyn
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("uses exact email identity and preserves a saved contact on public requests", async () => {
+  const eq = vi.fn(() => ({
+    maybeSingle: async () => ({
+      data: { id: user.id, name: "Saved Parent", phone: "555-0110" },
+    }),
+  }));
+  from.mockReturnValue({ select: () => ({ eq }) });
+  const response = await call(
+    "request",
+    {
+      ...request,
+      email: "Parent_Test@example.com",
+      name: "Request Parent",
+      phone: "555-0120",
+    },
+    { Authorization: "" },
+  );
+  expect(response.status).toBe(200);
+  expect(eq).toHaveBeenCalledWith("email", "parent_test@example.com");
+  expect(rpc).toHaveBeenCalledWith(
+    "submit_request",
+    expect.objectContaining({
+      p_user: user.id,
+      p_data: expect.objectContaining({
+        name: "Saved Parent",
+        phone: "555-0110",
+        submitted_name: "Request Parent",
+        submitted_phone: "555-0120",
+      }),
+    }),
+  );
 });

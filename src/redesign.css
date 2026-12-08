@@ -610,7 +610,7 @@ footer {
   border-radius: 0;
   max-width: none;
 }
-.auth-box h2 {
+.auth-box :is(h1, h2) {
   font-size: 29px;
 }
 .auth-box > p {
@@ -1087,7 +1087,7 @@ summary:focus-visible {
   .booking-aside h2 {
     font-size: 27px;
   }
-  .auth-box h2 {
+  .auth-box :is(h1, h2) {
     font-size: 27px;
   }
   .auth-box .button {

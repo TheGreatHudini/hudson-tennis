@@ -1,3 +1,4 @@
+import { canonicalPath, pageMetadata } from "./page-metadata";
 import { coachedGameplay, lessonNames, lessonTypes } from "./lesson-types";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
@@ -667,20 +668,14 @@ function Seo() {
   useEffect(() => {
     window.scrollTo(0, 0);
     const path = pathname.replace(/\/+$/, "") || "/";
-    const name =
-      nav.find(([p]) => p === path)?.[1] ||
-      (
-        {
-          "/": "Tennis lessons in Bellingham",
-          "/book": "Book a lesson",
-          "/contact": "Contact",
-          "/review": "Leave a review",
-          "/admin": "Private dashboard",
-        } as Record<string, string>
-      )[path] ||
-      legal[path]?.title ||
-      "Hudson Tennis";
+    const meta = pageMetadata[path];
+    const name = meta?.[0] ?? (path === "/review" ? "Leave a review" : "Hudson Tennis");
     document.title = `${name} | Hudson Tennis Coaching`;
+    if (meta) {
+      document.querySelector('meta[name="description"]')?.setAttribute("content", meta[1]);
+      const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+      if (canonical) canonical.href = new URL(canonicalPath(path), canonical.href).href;
+    }
     document
       .querySelector('meta[name="robots"]')
       ?.setAttribute(
@@ -762,7 +757,7 @@ export function Site() {
           <Button />
         </nav>
       </header>
-      <div id="content">
+      <div id="content" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<Home catalog={catalog} />} />
           <Route

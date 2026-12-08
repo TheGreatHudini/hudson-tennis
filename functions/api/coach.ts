@@ -303,25 +303,25 @@ export async function onRequestPost({
         reviews: reviews.data,
       });
     }
-async function resolveCustomerId(
+async function resolveCustomer(
   db: SupabaseClient<any>,
   email: string,
   name: string,
-) {
+): Promise<{ id: string; name?: string; phone?: string }> {
   const normalized = email.trim().toLowerCase();
   const { data: existing } = await db
     .from("customers")
-    .select("id")
-    .ilike("email", normalized)
+    .select("id,name,phone")
+    .eq("email", normalized)
     .maybeSingle();
-  if (existing?.id) return existing.id as string;
+  if (existing?.id) return existing;
 
   const { data: created, error } = await db.auth.admin.createUser({
     email: normalized,
     email_confirm: true,
     user_metadata: { name },
   });
-  if (created?.user?.id) return created.user.id;
+  if (created?.user?.id) return { id: created.user.id };
 
   if (db.auth.admin.listUsers) {
     for (let page = 1; page <= 10; page++) {
@@ -338,7 +338,12 @@ async function resolveCustomerId(
             email_confirm: true,
           });
         }
-        return match.id;
+        const { data: customer } = await db
+          .from("customers")
+          .select("id,name,phone")
+          .eq("id", match.id)
+          .maybeSingle();
+        return customer ?? { id: match.id };
       }
       if (!listed?.users || listed.users.length < 1000) break;
     }
@@ -400,7 +405,7 @@ function hasSpamLinks(text: string, maxLinks = 1) {
         const { data: cust } = await db
           .from("customers")
           .select("id")
-          .ilike("email", normalized)
+          .eq("email", normalized)
           .maybeSingle();
         if (cust?.id) {
           const { data: completed } = await db
@@ -475,10 +480,22 @@ function hasSpamLinks(text: string, maxLinks = 1) {
             429,
           );
       }
-      const customerId = await resolveCustomerId(db, v.email, v.name);
+      const customer = await resolveCustomer(db, v.email, v.name);
+      // A public request cannot verify ownership of an existing contact record.
+      // Preserve the saved contact, and retain new details on the request for the coach.
+      const savedContact = typeof customer.name === "string";
+      const contactChanged = savedContact &&
+        (customer.name !== v.name || (v.phone && customer.phone !== v.phone));
       const { error } = await db.rpc("submit_request", {
-        p_user: customerId,
-        p_data: v,
+        p_user: customer.id,
+        p_data: {
+          ...v,
+          name: savedContact ? customer.name : v.name,
+          phone: savedContact ? (customer.phone ?? "") : v.phone,
+          ...(contactChanged && action === "request"
+            ? { submitted_name: v.name, submitted_phone: v.phone }
+            : {}),
+        },
         p_interest: action === "interest",
       });
       if (error)

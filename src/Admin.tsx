@@ -908,6 +908,14 @@ export function Admin() {
                     adult / {r.junior_rackets} junior
                   </p>
                   <p>
+                    {r.details.submitted_name && (
+                      <>
+                        Submitted contact: {r.details.submitted_name}
+                        {r.details.submitted_phone &&
+                          ` · ${r.details.submitted_phone}`}
+                        <br />
+                      </>
+                    )}
                     {r.details.level} · {r.details.goals}
                     <br />
                     {r.details.recurrence}: {r.details.recurrence_notes}
@@ -1212,9 +1220,17 @@ export function Admin() {
                   {customer(p.customer_id)?.name} · {lessonName(p.lesson_type)}
                 </h3>
                 <p>
-                  {p.remaining} of {p.total_lessons} lessons remaining ·{" "}
-                  {money(p.cents)} total · {money(balance(p, "purchase_id"))}{" "}
-                  received
+                  {p.total_lessons} purchased ·{" "}
+                  {
+                    data.package_ledger.filter(
+                      (entry: Row) =>
+                        entry.purchase_id === p.id &&
+                        entry.lesson_id &&
+                        entry.delta === -1,
+                    ).length
+                  }{" "}
+                  completed · {p.remaining} remaining · {money(p.cents)} total ·{" "}
+                  {money(balance(p, "purchase_id"))} received
                 </p>
                 <form
                   onSubmit={(e) => {

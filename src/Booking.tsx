@@ -31,7 +31,7 @@ export function Auth({
   }, [onSession]);
   return (
     <div className="auth-box">
-      <h2>{admin ? "Private sign-in" : "Verify your email"}</h2>
+      {admin ? <h1>Private sign-in</h1> : <h2>Verify your email</h2>}
       <p>We’ll send a one-time code. No password to remember.</p>
       <form
         onSubmit={async (e) => {
@@ -363,7 +363,11 @@ export function Booking({ catalog }: { catalog: Row }) {
               selected &&
               ` (${money(pack?.cents ?? selected.cents)} per player × ${participants})`}
           </span>
-          <small>No payment due now — confirmed before play.</small>
+          <small>
+            {pack
+              ? "No payment is due with this request. Hudson will confirm full payment by Cash or Venmo before booking your first package lesson."
+              : "No payment is due with this request."}
+          </small>
         </div>
       </section>
       <section className="form-section">
