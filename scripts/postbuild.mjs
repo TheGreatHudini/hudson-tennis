@@ -51,7 +51,10 @@ const paths = {
   ],
   "/admin": ["Private dashboard", "Private business management dashboard."],
 };
-const site = process.env.VITE_SITE_URL?.replace(/\/$/, "");
+const envSite = await readFile(".env.production", "utf8")
+  .then((t) => t.match(/^VITE_SITE_URL=(.+)$/m)?.[1]?.trim())
+  .catch(() => "");
+const site = (process.env.VITE_SITE_URL || envSite)?.replace(/\/$/, "");
 const template = await readFile("dist/index.html", "utf8");
 const structured=JSON.stringify({'@context':'https://schema.org','@type':'ProfessionalService',name:'Hudson Tennis Coaching',areaServed:{'@type':'City',name:'Bellingham, Washington'},...(site?{url:site}:{})});
 const cspHash=createHash('sha256').update(structured).digest('base64');

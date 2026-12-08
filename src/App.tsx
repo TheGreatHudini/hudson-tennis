@@ -679,24 +679,26 @@ function Seo() {
   const { pathname } = useLocation();
   useEffect(() => {
     window.scrollTo(0, 0);
+    const path = pathname.replace(/\/+$/, "") || "/";
     const name =
-      nav.find(([p]) => p === pathname)?.[1] ||
+      nav.find(([p]) => p === path)?.[1] ||
       (
         {
           "/": "Tennis lessons in Bellingham",
           "/book": "Book a lesson",
           "/contact": "Contact",
+          "/review": "Leave a review",
           "/admin": "Private dashboard",
         } as Record<string, string>
-      )[pathname] ||
-      legal[pathname]?.title ||
+      )[path] ||
+      legal[path]?.title ||
       "Hudson Tennis";
     document.title = `${name} | Hudson Tennis Coaching`;
     document
       .querySelector('meta[name="robots"]')
       ?.setAttribute(
         "content",
-        pathname === "/admin" ? "noindex,nofollow" : "index,follow",
+        path === "/admin" ? "noindex,nofollow" : "index,follow",
       );
   }, [pathname]);
   return null;

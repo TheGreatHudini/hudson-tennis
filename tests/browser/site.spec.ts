@@ -172,3 +172,14 @@ test("live duration pricing and photo-free pages", async ({ page }) => {
     page.getByText(/photograph goes here|photography coming soon/),
   ).toHaveCount(0);
 });
+test("trailing-slash routes keep page titles and admin noindex", async ({
+  page,
+}) => {
+  await page.goto("/about/");
+  await expect(page).toHaveTitle("Your coach | Hudson Tennis Coaching");
+  await page.goto("/admin/");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    "noindex,nofollow",
+  );
+});
