@@ -86,7 +86,8 @@ test("direct live booking submits with contact details", async ({ page }) => {
     });
   });
   await page.goto("/book");
-  await page.locator('input[name="preferred_local"]').fill("2027-01-01T10:00");
+  await page.getByLabel("Preferred date (Pacific)").fill("2027-01-01");
+  await page.getByLabel("Preferred time (Pacific)").selectOption("10:30");
   await page.locator('input[name="name"]').fill("Alex Parent");
   await page.locator('input[name="email"]').fill("alex@example.com");
   const consent = page.getByRole("checkbox", {

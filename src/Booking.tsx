@@ -200,6 +200,23 @@ export function Interest() {
     </form>
   );
 }
+const timeSlots = Array.from({ length: 28 }, (_, i) => {
+  const totalMinutes = 7 * 60 + i * 30;
+  const hour24 = Math.floor(totalMinutes / 60);
+  const minute = totalMinutes % 60;
+  const value = `${String(hour24).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  const period = hour24 >= 12 ? "PM" : "AM";
+  const hour12 = hour24 % 12 || 12;
+  return {
+    value,
+    label: `${hour12}:${String(minute).padStart(2, "0")} ${period}`,
+  };
+});
+function nextDay(dateStr: string) {
+  const d = new Date(`${dateStr}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
 export function Booking({ catalog }: { catalog: Row }) {
   const [params] = useSearchParams();
   const [type, setType] = useState(
@@ -208,9 +225,30 @@ export function Booking({ catalog }: { catalog: Row }) {
   const [duration, setDuration] = useState(60);
   const [participants, setParticipants] = useState(type === "group" ? 2 : 1);
   const [packageId, setPackageId] = useState("");
+  const [preferredDate, setPreferredDate] = useState("");
+  const [preferredTime, setPreferredTime] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const earliestLocal = catalog.booking_window?.earliest_local as
+    | string
+    | undefined;
+  const latestLocal = catalog.booking_window?.latest_local as
+    | string
+    | undefined;
+  const minDate = earliestLocal
+    ? earliestLocal.slice(11, 16) > "20:30"
+      ? nextDay(earliestLocal.slice(0, 10))
+      : earliestLocal.slice(0, 10)
+    : undefined;
+  const maxDate = latestLocal?.slice(0, 10);
+  const isSlotAllowed = (dateStr: string, slot: string) => {
+    if (!dateStr) return true;
+    const candidate = `${dateStr}T${slot}`;
+    if (earliestLocal && candidate < earliestLocal) return false;
+    if (latestLocal && candidate > latestLocal) return false;
+    return true;
+  };
   const prices: Row[] = catalog.pricing || [];
   const packages: Row[] = catalog.packages || [];
   const options = prices.filter((p) => p.lesson_type === type);
@@ -382,18 +420,58 @@ export function Booking({ catalog }: { catalog: Row }) {
         )}
         <div className="form-grid">
           <label className="field">
-            Preferred date and time (Pacific)
+            Preferred date (Pacific)
             <input
-              name="preferred_local"
-              type="datetime-local"
+              name="preferred_date"
+              type="date"
               required
-              min={catalog.booking_window?.earliest_local}
-              max={catalog.booking_window?.latest_local}
+              value={preferredDate}
+              onChange={(e) => {
+                const nextDate = e.target.value;
+                setPreferredDate(nextDate);
+                if (preferredTime && !isSlotAllowed(nextDate, preferredTime)) {
+                  setPreferredTime("");
+                }
+              }}
+              min={minDate}
+              max={maxDate}
               aria-describedby={
                 catalog.booking_window ? "booking-window" : undefined
               }
             />
           </label>
+          <label className="field">
+            Preferred time (Pacific)
+            <select
+              name="preferred_time"
+              required
+              value={preferredTime}
+              onChange={(e) => setPreferredTime(e.target.value)}
+              aria-describedby={
+                catalog.booking_window ? "booking-window" : undefined
+              }
+            >
+              <option value="">Select a 30-minute time</option>
+              {timeSlots.map((slot) => (
+                <option
+                  key={slot.value}
+                  value={slot.value}
+                  disabled={!isSlotAllowed(preferredDate, slot.value)}
+                >
+                  {slot.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <input
+            type="hidden"
+            name="preferred_local"
+            value={
+              preferredDate && preferredTime
+                ? `${preferredDate}T${preferredTime}`
+                : ""
+            }
+          />
           <label className="field">
             Preferred location
             <select name="court_id">
@@ -415,11 +493,11 @@ export function Booking({ catalog }: { catalog: Row }) {
               )}
             </select>
           </label>
-          <label className="field">
-            Recurring schedule details (optional)
-            <input name="recurrence_notes" maxLength={500} />
-          </label>
         </div>
+        <label className="field">
+          Recurring schedule details (optional)
+          <input name="recurrence_notes" maxLength={500} />
+        </label>
         <p className="small">
           Recurring requests require review. We’ll agree each appointment with
           you.

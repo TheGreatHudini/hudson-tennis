@@ -76,6 +76,20 @@ beforeEach(() => {
 describe("booking validation", () => {
   it("accepts valid parent request", () =>
     expect(requestSchema.safeParse(request).success).toBe(true));
+  it("accepts 30-minute time increments and rejects arbitrary minutes", () => {
+    expect(
+      requestSchema.safeParse({
+        ...request,
+        preferred_local: "2027-01-01T10:30",
+      }).success,
+    ).toBe(true);
+    expect(
+      requestSchema.safeParse({
+        ...request,
+        preferred_local: "2027-01-01T10:15",
+      }).success,
+    ).toBe(false);
+  });
   it.each([
     { participants: 2 },
     { adult_rackets: 2 },

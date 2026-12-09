@@ -182,9 +182,8 @@ test("parent requests Play with a Coach and sees pending confirmation", async ({
   await expect(page.getByText("$45", { exact: true })).toBeVisible();
   await page.getByLabel("Adult / guardian name").fill("Test Parent");
   await page.getByLabel("Adult / guardian email").fill("parent@example.com");
-  await page
-    .getByLabel("Preferred date and time (Pacific)")
-    .fill("2027-01-04T10:00");
+  await page.getByLabel("Preferred date (Pacific)").fill("2027-01-04");
+  await page.getByLabel("Preferred time (Pacific)").selectOption("10:00");
   await page.getByLabel("I am an adult participant").check();
   await page.getByRole("button", { name: "Submit lesson request" }).click();
   await expect(
@@ -363,8 +362,9 @@ test("booking blocks dates outside the window and retains fields after a server 
   await page.getByLabel("Adult / guardian name").fill("Test Parent");
   await page.getByLabel("Adult / guardian email").fill("parent@example.com");
   await page.getByLabel("I am an adult participant").check();
-  const date = page.getByLabel("Preferred date and time (Pacific)");
-  await date.fill("2027-01-01T10:00");
+  const date = page.getByLabel("Preferred date (Pacific)");
+  const time = page.getByLabel("Preferred time (Pacific)");
+  await date.fill("2027-01-01");
   await page.getByRole("button", { name: "Submit lesson request" }).click();
   expect(submitted).toBe(0);
   expect(
@@ -372,13 +372,18 @@ test("booking blocks dates outside the window and retains fields after a server 
       (input: HTMLInputElement) => input.validity.rangeUnderflow,
     ),
   ).toBe(true);
-  await date.fill("2027-01-04T10:00");
+  await date.fill("2027-01-02");
+  await expect(time.locator('option[value="09:30"]')).toBeDisabled();
+  await expect(time.locator('option[value="10:00"]')).toBeEnabled();
+  await date.fill("2027-01-04");
+  await time.selectOption("10:30");
   await page.getByRole("button", { name: "Submit lesson request" }).click();
   await expect(page.getByRole("alert")).toContainText("already have");
   await expect(page.getByLabel("Adult / guardian name")).toHaveValue(
     "Test Parent",
   );
-  await expect(date).toHaveValue("2027-01-04T10:00");
+  await expect(date).toHaveValue("2027-01-04");
+  await expect(time).toHaveValue("10:30");
 });
 
 test("calendar shows booked lessons by default and preserves canceled lessons in history", async ({

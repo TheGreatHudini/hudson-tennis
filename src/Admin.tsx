@@ -1704,7 +1704,7 @@ function ManualBooking({
           </label>
           <label className="field">
             Time (Pacific)
-            <input type="datetime-local" name="time" required />
+            <input type="datetime-local" name="time" step={1800} required />
           </label>
           <label className="field">
             Lesson type

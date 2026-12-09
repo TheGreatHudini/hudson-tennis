@@ -8,7 +8,12 @@ export const requestSchema = z
     lesson_type: z.enum(lessonTypes),
     duration: z.union([z.literal(60), z.literal(90)]),
     participants: z.number().int().min(1).max(4),
-    preferred_local: z.string().length(16),
+    preferred_local: z
+      .string()
+      .regex(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:(00|30)$/,
+        "Choose a 30-minute time slot (for example 10:00 or 10:30).",
+      ),
     court_id: z.string().uuid().nullable(),
     package_id: z.string().uuid().nullable(),
     level: z.enum(["New to tennis", "Beginner", "Intermediate", "High school"]),
