@@ -10,6 +10,7 @@ import type { Session } from "@supabase/supabase-js";
 import { api, requestSchema, supabase } from "./lib";
 import type { Row } from "./lib";
 import { money } from "./content";
+import { isSlotAvailable } from "./booking-window";
 export function Auth({
   admin = false,
   onSession,
@@ -225,8 +226,15 @@ export function Booking({ catalog }: { catalog: Row }) {
   const [duration, setDuration] = useState(60);
   const [participants, setParticipants] = useState(type === "group" ? 2 : 1);
   const [packageId, setPackageId] = useState("");
+  const [courtId, setCourtId] = useState("");
   const [preferredDate, setPreferredDate] = useState("");
   const [preferredTime, setPreferredTime] = useState("");
+  const [submittedSummary, setSubmittedSummary] = useState<{
+    session: string;
+    when: string;
+    location: string;
+    emailSent: boolean;
+  } | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -242,13 +250,6 @@ export function Booking({ catalog }: { catalog: Row }) {
       : earliestLocal.slice(0, 10)
     : undefined;
   const maxDate = latestLocal?.slice(0, 10);
-  const isSlotAllowed = (dateStr: string, slot: string) => {
-    if (!dateStr) return true;
-    const candidate = `${dateStr}T${slot}`;
-    if (earliestLocal && candidate < earliestLocal) return false;
-    if (latestLocal && candidate > latestLocal) return false;
-    return true;
-  };
   const prices: Row[] = catalog.pricing || [];
   const packages: Row[] = catalog.packages || [];
   const options = prices.filter((p) => p.lesson_type === type);
@@ -258,11 +259,53 @@ export function Booking({ catalog }: { catalog: Row }) {
     (p) => p.lesson_type === type && selectedDuration === 60,
   );
   const pack = offers.find((p) => p.id === packageId);
+  const isSlotAllowed = (
+    dateStr: string,
+    slot: string,
+    dur = selectedDuration,
+    court = courtId,
+  ) =>
+    isSlotAvailable({
+      dateStr,
+      slot,
+      durationMinutes: dur,
+      earliestLocal,
+      latestLocal,
+      courtId: court,
+      courts: catalog.courts,
+      availability: catalog.availability,
+      blockedRanges: catalog.blocked_ranges,
+      busyRanges: catalog.busy_ranges,
+      bufferMinutes: catalog.buffer_minutes,
+      maxDailyMinutes: catalog.max_daily_minutes,
+      dailyMinutes: catalog.daily_minutes,
+    });
+  const anySlotOnDate =
+    !preferredDate || timeSlots.some((s) => isSlotAllowed(preferredDate, s.value));
   if (done)
     return (
       <div className="notice success" role="status">
-        Your request is pending Hudson’s approval. Your preferred time is not
-        reserved. We’ll contact you with the next steps; no payment is due yet.
+        <p style={{ marginBottom: 8 }}>
+          <strong>
+            Your request is pending Hudson’s approval. Your preferred time is
+            not reserved. We’ll contact you with the next steps; no payment is
+            due yet.
+          </strong>
+        </p>
+        {submittedSummary && (
+          <p className="small" style={{ marginBottom: 8 }}>
+            {submittedSummary.session} · {submittedSummary.when} (Pacific) ·{" "}
+            {submittedSummary.location}
+          </p>
+        )}
+        <p className="small" style={{ marginBottom: 0 }}>
+          {submittedSummary?.emailSent === false
+            ? "We saved your request, though our confirmation email could not be sent right away. "
+            : "A confirmation email has been sent—if you don’t see it within a few minutes, check your Spam/Junk folder. "}
+          {catalog.content?.email || catalog.content?.phone
+            ? `Questions? Contact ${[catalog.content?.email, catalog.content?.phone].filter(Boolean).join(" or ")}.`
+            : ""}
+        </p>
       </div>
     );
   return (
@@ -281,7 +324,7 @@ export function Booking({ catalog }: { catalog: Row }) {
             duration: selectedDuration,
             participants,
             preferred_local: f.get("preferred_local"),
-            court_id: f.get("court_id") || null,
+            court_id: courtId || null,
             package_id: pack?.id ?? null,
             play_preference: f.get("play_preference") || undefined,
             level: f.get("level"),
@@ -293,9 +336,21 @@ export function Booking({ catalog }: { catalog: Row }) {
             referral: f.get("referral"),
             guardian: f.get("guardian") === "on",
           });
-          await api("request", {
+          const res = await api("request", {
             ...data,
             website: f.get("website"),
+          });
+          const courtName =
+            (catalog.courts || []).find((c: Row) => c.id === courtId)?.name ||
+            "Hudson will recommend a court";
+          const slotLabel =
+            timeSlots.find((s) => s.value === preferredTime)?.label ||
+            preferredTime;
+          setSubmittedSummary({
+            session: `${lessonNames[type]} · ${selectedDuration} min${pack ? ` (${pack.lessons}-lesson package)` : ""}`,
+            when: `${preferredDate} at ${slotLabel}`,
+            location: courtName,
+            emailSent: res?.email_sent !== false,
           });
           setDone(true);
         } catch (e) {
@@ -342,8 +397,16 @@ export function Booking({ catalog }: { catalog: Row }) {
             <select
               value={selectedDuration}
               onChange={(e) => {
-                setDuration(Number(e.target.value));
+                const nextDur = Number(e.target.value);
+                setDuration(nextDur);
                 setPackageId("");
+                if (
+                  preferredDate &&
+                  preferredTime &&
+                  !isSlotAllowed(preferredDate, preferredTime, nextDur, courtId)
+                ) {
+                  setPreferredTime("");
+                }
               }}
             >
               {options.map((p) => (
@@ -474,7 +537,26 @@ export function Booking({ catalog }: { catalog: Row }) {
           />
           <label className="field">
             Preferred location
-            <select name="court_id">
+            <select
+              name="court_id"
+              value={courtId}
+              onChange={(e) => {
+                const nextCourt = e.target.value;
+                setCourtId(nextCourt);
+                if (
+                  preferredDate &&
+                  preferredTime &&
+                  !isSlotAllowed(
+                    preferredDate,
+                    preferredTime,
+                    selectedDuration,
+                    nextCourt,
+                  )
+                ) {
+                  setPreferredTime("");
+                }
+              }}
+            >
               <option value="">Hudson can recommend a court</option>
               {(catalog.courts || []).map((c: Row) => (
                 <option key={c.id} value={c.id}>
@@ -499,8 +581,9 @@ export function Booking({ catalog }: { catalog: Row }) {
           <input name="recurrence_notes" maxLength={500} />
         </label>
         <p className="small">
-          Recurring requests require review. We’ll agree each appointment with
-          you.
+          {!anySlotOnDate
+            ? `No 30-minute slots are open on ${preferredDate} for a ${selectedDuration}-minute session. Please choose another date.`
+            : "Unavailable times are disabled based on Hudson’s schedule and your lesson length. Recurring requests require review."}
         </p>
       </section>
       <section className="form-section">

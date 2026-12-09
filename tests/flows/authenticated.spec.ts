@@ -485,3 +485,60 @@ test("sign out leaves the private dashboard", async ({ page }) => {
     page.getByRole("navigation", { name: "Dashboard", exact: true }),
   ).toHaveCount(0);
 });
+test("booking page disables unavailable, busy, and overflowing 90-minute slots", async ({
+  page,
+}) => {
+  await page.route("**/api/coach", (route) =>
+    route.fulfill({
+      json: {
+        mode: "live",
+        pricing: [
+          { id: "p60", lesson_type: "private", duration: 60, cents: 3000 },
+          { id: "p90", lesson_type: "private", duration: 90, cents: 4500 },
+        ],
+        packages: [],
+        courts: [
+          {
+            id: court,
+            name: "Bellingham High School",
+            hours: { "1": ["09:00", "17:00"] },
+          },
+        ],
+        availability: [
+          {
+            weekday: 1,
+            override_date: null,
+            start_time: "09:00",
+            end_time: "17:00",
+            enabled: true,
+          },
+        ],
+        blocked_ranges: [],
+        busy_ranges: [
+          {
+            starts_at: "2027-01-04T19:00:00Z", // 11:00 AM Pacific
+            reserved_until: "2027-01-04T20:15:00Z", // 12:15 PM Pacific
+          },
+        ],
+        buffer_minutes: 15,
+        booking_window: {
+          min_notice_hours: 12,
+          max_advance_days: 30,
+          earliest_local: "2027-01-04T07:00",
+          latest_local: "2027-01-31T20:00",
+        },
+      },
+    }),
+  );
+  await page.goto("/book");
+  await page.getByLabel("Preferred date (Pacific)").fill("2027-01-04");
+  const time = page.getByLabel("Preferred time (Pacific)");
+  await expect(time.locator('option[value="08:30"]')).toBeDisabled();
+  await expect(time.locator('option[value="09:30"]')).toBeEnabled();
+  await expect(time.locator('option[value="10:00"]')).toBeDisabled();
+  await expect(time.locator('option[value="16:00"]')).toBeEnabled();
+  await page.getByLabel("Duration").selectOption("90");
+  await expect(time.locator('option[value="09:30"]')).toBeDisabled();
+  await expect(time.locator('option[value="16:00"]')).toBeDisabled();
+  await expect(time.locator('option[value="15:30"]')).toBeEnabled();
+});

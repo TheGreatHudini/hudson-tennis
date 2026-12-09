@@ -200,7 +200,7 @@ describe("API boundaries", () => {
   it("allows direct booking request without login or CAPTCHA", async () => {
     const r = await call("request", request, { Authorization: "" });
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ ok: true, status: "pending" });
+    expect(await r.json()).toMatchObject({ ok: true, status: "pending" });
   });
   it("rate-limits send_otp and never enumerates non-admins", async () => {
     const ok = await call(
@@ -281,7 +281,9 @@ it("sends usable branded request and approval confirmations through Brevo", asyn
     expect(message()).toMatchObject({
       subject: "Tennis lesson request received",
       to: [{ email: request.email }],
+      replyTo: { email: mail.BREVO_SENDER_EMAIL },
     });
+    expect(message().headers?.["X-Entity-Ref-ID"]).toBeTruthy();
     expect(message().textContent).toContain("Full payment must be confirmed");
     expect(message().htmlContent).toContain("Private Coaching");
 
@@ -318,8 +320,9 @@ it("sends usable branded request and approval confirmations through Brevo", asyn
       mail,
     );
     expect(approval.status).toBe(200);
-    expect(message().subject).toBe("Your tennis lesson is confirmed!");
+    expect(message().subject).toBe("Your tennis lesson is confirmed");
     expect(message().textContent).toContain("30 minutes of coached gameplay");
+    expect(message().textContent).toContain("Cash or Venmo");
     expect(message().htmlContent).toContain("&lt;Parent&gt;");
     expect(message().htmlContent).toContain("Test court");
   } finally {
